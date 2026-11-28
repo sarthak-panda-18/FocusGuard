@@ -1,0 +1,267 @@
+using System.Runtime.InteropServices;
+using FocusGuard.Models;
+
+namespace FocusGuard.Services;
+
+/// <summary>
+/// Background screen-time engine: polls the active foreground app every second, filters out
+/// idle time, locked sessions, and PC sleep, batches writes to SQLite, prunes data older than
+/// retention days, and checks per-app / per-category daily limits.
+/// </summary>
+public sealed class ScreenTimeTracker : IDisposable
+{
+    private const int BatchFlushSeconds = 30;
+    private const int MaxExpectedTickGapSeconds = 5;
+
+    private readonly object _pendingGate = new();
+    private readonly Dictionary<string, int> _pendingApps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<int, int> _pendingHours = new();
+    private readonly Dictionary<string, AppMetadataUpdate> _pendingMeta = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly ScreenTimeDatabase _db;
+    private readonly AppMetadataService _metadata;
+    private readonly SystemActivityMonitor _activity;
+    private readonly AppSettings _settings;
+
+    private DateOnly _currentDay = DateOnly.FromDateTime(DateTime.Now);
+    private DateTimeOffset _lastTickUtc = DateTimeOffset.UtcNow;
+    private int _ticksSinceFlush;
+    private bool _disposed;
+
+    public bool IsPaused { get; private set; }
+    public bool IsLocked => _activity.IsSessionLocked;
+    public bool IsSuspended => _activity.IsSystemSuspended;
+    public bool IsCounting => !IsPaused && !IsLocked && !IsSuspended && IdleSeconds() < _settings.IdleTimeoutSeconds;
+
+    public event Action? DataChanged;
+
+    public ScreenTimeTracker(
+        ScreenTimeDatabase db,
+        AppMetadataService metadata,
+        SystemActivityMonitor activity,
+        AppSettings settings)
+    {
+        _db = db;
+        _metadata = metadata;
+        _activity = activity;
+        _settings = settings;
+
+        _activity.StateChanged += OnSystemActivityChanged;
+        _db.PruneOlderThan(_settings.RetentionDays);
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if (IsPaused == paused) return;
+        IsPaused = paused;
+        if (paused)
+            Flush();
+        DataChanged?.Invoke();
+    }
+
+    /// <summary>Call once per second from the background/app dispatcher timer.</summary>
+    public void Tick()
+    {
+        var nowUtc = DateTimeOffset.UtcNow;
+        var gapSeconds = (nowUtc - _lastTickUtc).TotalSeconds;
+        _lastTickUtc = nowUtc;
+
+        var nowLocal = DateTime.Now;
+        var today = DateOnly.FromDateTime(nowLocal);
+        if (today != _currentDay)
+        {
+            Flush();
+            _currentDay = today;
+            _db.PruneOlderThan(_settings.RetentionDays);
+        }
+
+        // Skip long wall-clock gaps (sleep/hibernation/pause) instead of crediting an idle app.
+        if (gapSeconds > MaxExpectedTickGapSeconds)
+            return;
+
+        if (!IsPaused && !IsLocked && !IsSuspended && IdleSeconds() < _settings.IdleTimeoutSeconds)
+        {
+            var activeApp = _metadata.ResolveForegroundApp((proc, iconPath) => _db.UpdateAppIconPath(proc, iconPath));
+            if (activeApp is not null)
+            {
+                lock (_pendingGate)
+                {
+                    _pendingApps[activeApp.ProcessName] = _pendingApps.GetValueOrDefault(activeApp.ProcessName) + 1;
+                    _pendingHours[nowLocal.Hour] = _pendingHours.GetValueOrDefault(nowLocal.Hour) + 1;
+                    _pendingMeta[activeApp.ProcessName] = activeApp;
+                }
+            }
+        }
+
+        if (++_ticksSinceFlush >= BatchFlushSeconds)
+        {
+            Flush();
+            _ticksSinceFlush = 0;
+        }
+    }
+
+    public void Flush()
+    {
+        Dictionary<string, int> appsCopy;
+        Dictionary<int, int> hoursCopy;
+        List<AppMetadataUpdate> metaCopy;
+        DateOnly day;
+
+        lock (_pendingGate)
+        {
+            if (_pendingApps.Count == 0 && _pendingHours.Count == 0)
+                return;
+
+            day = _currentDay;
+            appsCopy = new Dictionary<string, int>(_pendingApps, StringComparer.OrdinalIgnoreCase);
+            hoursCopy = new Dictionary<int, int>(_pendingHours);
+            metaCopy = _pendingMeta.Values.ToList();
+
+            _pendingApps.Clear();
+            _pendingHours.Clear();
+            _pendingMeta.Clear();
+        }
+
+        try
+        {
+            _db.FlushBatch(day, appsCopy, hoursCopy, metaCopy);
+            DataChanged?.Invoke();
+        }
+        catch
+        {
+            // Re-queue deltas if a transient DB error occurred so no seconds are dropped.
+            lock (_pendingGate)
+            {
+                if (day == _currentDay)
+                {
+                    foreach (var (k, v) in appsCopy) _pendingApps[k] = _pendingApps.GetValueOrDefault(k) + v;
+                    foreach (var (k, v) in hoursCopy) _pendingHours[k] = _pendingHours.GetValueOrDefault(k) + v;
+                    foreach (var m in metaCopy) _pendingMeta.TryAdd(m.ProcessName, m);
+                }
+            }
+        }
+    }
+
+    public List<AppUsageRecord> GetDailyUsage(DateOnly date)
+    {
+        var persisted = _db.GetDailyUsage(date);
+        if (date != _currentDay)
+            return persisted;
+
+        Dictionary<string, int> pendingApps;
+        Dictionary<string, AppMetadataUpdate> pendingMeta;
+        lock (_pendingGate)
+        {
+            if (_pendingApps.Count == 0)
+                return persisted;
+
+            pendingApps = new Dictionary<string, int>(_pendingApps, StringComparer.OrdinalIgnoreCase);
+            pendingMeta = new Dictionary<string, AppMetadataUpdate>(_pendingMeta, StringComparer.OrdinalIgnoreCase);
+        }
+
+        var merged = persisted.ToDictionary(r => r.ProcessName, StringComparer.OrdinalIgnoreCase);
+        foreach (var (proc, delta) in pendingApps)
+        {
+            if (merged.TryGetValue(proc, out var existing))
+            {
+                merged[proc] = existing with { Seconds = existing.Seconds + delta };
+            }
+            else
+            {
+                var dbApp = _db.GetApp(proc);
+                var meta = pendingMeta.GetValueOrDefault(proc);
+                merged[proc] = new AppUsageRecord(
+                    proc,
+                    dbApp?.FriendlyName ?? meta?.FriendlyName ?? proc,
+                    dbApp?.ExePath ?? meta?.ExePath ?? string.Empty,
+                    dbApp?.IconPath ?? meta?.IconPath ?? string.Empty,
+                    dbApp?.Category ?? meta?.DefaultCategory ?? BuiltInCategoryMapper.InferCategory(proc),
+                    delta,
+                    dbApp?.DailyLimitSeconds);
+            }
+        }
+
+        return merged.Values.OrderByDescending(x => x.Seconds).ToList();
+    }
+
+    public int GetTotalSeconds(DateOnly date) => GetDailyUsage(date).Sum(x => x.Seconds);
+
+    public List<DailyTotal> GetDailyTotals(DateOnly from, DateOnly to)
+    {
+        var totals = _db.GetDailyTotals(from, to);
+        int pendingTotal;
+        lock (_pendingGate)
+            pendingTotal = _pendingApps.Values.Sum();
+
+        if (pendingTotal == 0)
+            return totals;
+
+        for (var i = 0; i < totals.Count; i++)
+        {
+            if (totals[i].Date == _currentDay)
+                totals[i] = totals[i] with { TotalSeconds = totals[i].TotalSeconds + pendingTotal };
+        }
+        return totals;
+    }
+
+    public int[] GetHourlyUsage(DateOnly date)
+    {
+        var hours = _db.GetHourlyUsage(date);
+        if (date != _currentDay)
+            return hours;
+
+        lock (_pendingGate)
+        {
+            foreach (var (h, delta) in _pendingHours)
+            {
+                if (h is >= 0 and <= 23)
+                    hours[h] += delta;
+            }
+        }
+        return hours;
+    }
+
+    public List<CategoryTotal> GetCategoryTotals(DateOnly date)
+    {
+        var apps = GetDailyUsage(date);
+        return apps
+            .GroupBy(a => a.Category)
+            .Select(g => new CategoryTotal(g.Key, g.Sum(x => x.Seconds)))
+            .OrderByDescending(c => c.TotalSeconds)
+            .ToList();
+    }
+
+    private void OnSystemActivityChanged()
+    {
+        if (IsLocked || IsSuspended)
+            Flush();
+    }
+
+    public static string Format(double seconds) => ScreenTimeDatabase.FormatDuration((int)Math.Round(seconds));
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _activity.StateChanged -= OnSystemActivityChanged;
+        Flush();
+        _activity.Dispose();
+    }
+
+    private static double IdleSeconds()
+    {
+        var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+        if (!GetLastInputInfo(ref info)) return 0;
+        return unchecked((uint)Environment.TickCount - info.dwTime) / 1000.0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LASTINPUTINFO
+    {
+        public uint cbSize;
+        public uint dwTime;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+}

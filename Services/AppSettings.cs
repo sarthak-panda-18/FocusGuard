@@ -1,0 +1,162 @@
+using Windows.Storage;
+
+namespace FocusGuard.Services;
+
+/// <summary>Persists user preferences in MSIX ApplicationData.Current.LocalSettings.</summary>
+public sealed class AppSettings
+{
+    private const string IdleTimeoutKey = "Settings.IdleTimeoutSeconds";
+    private const string RetentionDaysKey = "Settings.RetentionDays";
+    private const string MinimizeToTrayKey = "Settings.MinimizeToTrayOnClose";
+    private const string ThemeModeKey = "Settings.ThemeMode";
+    private const string MuteIntroSoundKey = "Settings.MuteIntroSound";
+    private const string CustomDomainsKey = "Focus.CustomBlockedDomains";
+    private const string CustomAppsKey = "Focus.CustomBlockedApps";
+    private const string PomodoroEnabledKey = "Focus.PomodoroEnabled";
+    private const string PomodoroWorkKey = "Focus.PomodoroWorkMinutes";
+    private const string PomodoroBreakKey = "Focus.PomodoroBreakMinutes";
+    private const string ScheduleEnabledKey = "Focus.ScheduleEnabled";
+    private const string ScheduleStartHourKey = "Focus.ScheduleStartHour";
+    private const string ScheduleEndHourKey = "Focus.ScheduleEndHour";
+    private const string ScheduleWeekdaysOnlyKey = "Focus.ScheduleWeekdaysOnly";
+
+    private static ApplicationDataContainer Values => ApplicationData.Current.LocalSettings;
+
+    public string ThemeMode
+    {
+        get => Values.Values.TryGetValue(ThemeModeKey, out var raw) && raw is string s && s is "Light" or "Dark" or "System"
+            ? s
+            : "System";
+        set => Values.Values[ThemeModeKey] = value is "Light" or "Dark" or "System" ? value : "System";
+    }
+
+    public int IdleTimeoutSeconds
+    {
+        get => GetInt(IdleTimeoutKey, 300, 30, 3600);
+        set => Values.Values[IdleTimeoutKey] = Math.Clamp(value, 30, 3600);
+    }
+
+    public int RetentionDays
+    {
+        get => GetInt(RetentionDaysKey, 90, 7, 365);
+        set => Values.Values[RetentionDaysKey] = Math.Clamp(value, 7, 365);
+    }
+
+    public bool MinimizeToTrayOnClose
+    {
+        get => GetBool(MinimizeToTrayKey, true);
+        set => Values.Values[MinimizeToTrayKey] = value;
+    }
+
+    public bool MuteIntroSound
+    {
+        get => GetBool(MuteIntroSoundKey, false);
+        set => Values.Values[MuteIntroSoundKey] = value;
+    }
+
+    public string CustomBlockedDomains
+    {
+        get => GetString(CustomDomainsKey);
+        set => Values.Values[CustomDomainsKey] = value ?? string.Empty;
+    }
+
+    public string CustomBlockedApps
+    {
+        get => GetString(CustomAppsKey);
+        set => Values.Values[CustomAppsKey] = value ?? string.Empty;
+    }
+
+    public bool PomodoroEnabled
+    {
+        get => GetBool(PomodoroEnabledKey, false);
+        set => Values.Values[PomodoroEnabledKey] = value;
+    }
+
+    public int PomodoroWorkMinutes
+    {
+        get => GetInt(PomodoroWorkKey, 25, 1, 180);
+        set => Values.Values[PomodoroWorkKey] = Math.Clamp(value, 1, 180);
+    }
+
+    public int PomodoroBreakMinutes
+    {
+        get => GetInt(PomodoroBreakKey, 5, 1, 60);
+        set => Values.Values[PomodoroBreakKey] = Math.Clamp(value, 1, 60);
+    }
+
+    public bool ScheduleEnabled
+    {
+        get => GetBool(ScheduleEnabledKey, false);
+        set => Values.Values[ScheduleEnabledKey] = value;
+    }
+
+    public int ScheduleStartHour
+    {
+        get => GetInt(ScheduleStartHourKey, 9, 0, 23);
+        set => Values.Values[ScheduleStartHourKey] = Math.Clamp(value, 0, 23);
+    }
+
+    public int ScheduleEndHour
+    {
+        get => GetInt(ScheduleEndHourKey, 17, 0, 23);
+        set => Values.Values[ScheduleEndHourKey] = Math.Clamp(value, 0, 23);
+    }
+
+    public bool ScheduleWeekdaysOnly
+    {
+        get => GetBool(ScheduleWeekdaysOnlyKey, true);
+        set => Values.Values[ScheduleWeekdaysOnlyKey] = value;
+    }
+
+    public string[] GetCustomDomainList()
+    {
+        return CustomBlockedDomains
+            .Split([',', ';', '\r', '\n', ' '], StringSplitOptions.RemoveEmptyEntries)
+            .Select(raw =>
+            {
+                var s = raw.Trim().ToLowerInvariant();
+                if (s.StartsWith("https://")) s = s[8..];
+                else if (s.StartsWith("http://")) s = s[7..];
+                var slash = s.IndexOf('/');
+                if (slash >= 0) s = s[..slash];
+                if (s.StartsWith("www.")) s = s[4..];
+                return s;
+            })
+            .Where(s => s.Contains('.') && s.Length >= 4)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    public string[] GetCustomAppList()
+    {
+        return CustomBlockedApps
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(raw =>
+            {
+                var s = raw.Trim();
+                if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    s = s[..^4];
+                return s.Trim();
+            })
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string GetString(string key) =>
+        Values.Values.TryGetValue(key, out var raw) && raw is string s ? s : string.Empty;
+
+    private static int GetInt(string key, int fallback, int min, int max)
+    {
+        if (Values.Values.TryGetValue(key, out var raw) && raw is int v)
+            return Math.Clamp(v, min, max);
+        return fallback;
+    }
+
+    private static bool GetBool(string key, bool fallback)
+    {
+        if (Values.Values.TryGetValue(key, out var raw) && raw is bool b)
+            return b;
+        return fallback;
+    }
+}

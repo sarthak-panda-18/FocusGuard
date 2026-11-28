@@ -1,0 +1,50 @@
+# Build results
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+ARM/
+ARM64/
+
+# Visual Studio / IDE user files
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.idea/
+.vscode/
+
+# MSIX / Store packaging artifacts & signing certificates
+AppPackages/
+BundleArtifacts/
+*.msix
+*.msixupload
+*.msixbundle
+*.msixsym
+*.appx
+*.appxbundle
+*.appxupload
+*.appxsym
+*.cer
+*.pfx
+*.snk
+Package.StoreAssociation.xml
+
+# NuGet / restore artifacts
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Logs, caches & local databases
+*.log
+*.tmp
+*.db
+*.db-shm
+*.db-wal
+Thumbs.db
+.DS_Store
