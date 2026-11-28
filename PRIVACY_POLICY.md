@@ -74,6 +74,6 @@ If we update this Privacy Policy, we will update the Effective Date above and pu
 
 If you have questions about this Privacy Policy or FocusGuard's local data handling, contact:
 
-- **Developer / Publisher:** [Insert Developer / Company Name]  
-- **Email:** [Insert Support Email Address]  
-- **Website:** [Insert Website or Repository URL]
+- **Developer / Publisher:** Sarthak Panda  
+- **Email:** sarthakpanda.1202@gmail.com  
+- **Website:** https://github.com/sarthak-panda-18/FocusGuard
