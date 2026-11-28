@@ -3,7 +3,8 @@
 **Effective Date:** [28th November 2026]  
 **Publisher:** [Sarthak Panda]  
 **Contact:** [sarthakpanda.1202@gmail.com]
-**Website:** [https://panda-s-portfolio.vercel.app]
+**Website:** [https://github.com/sarthak-panda-18/FocusGuard]
+
 
 FocusGuard is a Windows desktop productivity, screen-time tracking, and website/app focus blocking application. Your privacy is fundamental to how FocusGuard is designed: **all personal usage data stays locally on your device.**
 
