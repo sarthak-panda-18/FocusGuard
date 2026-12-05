@@ -7,9 +7,7 @@
 
     <Grid x:Name="RootSurface"
           Background="{ThemeResource CardBackgroundBrush}"
-          BorderBrush="{ThemeResource CardBorderBrush}"
-          BorderThickness="1.5"
-          Padding="14,12"
+          Padding="16,12,16,14"
           PointerPressed="OnDragPointerPressed"
           PointerMoved="OnDragPointerMoved"
           PointerReleased="OnDragPointerReleased">
@@ -28,17 +26,11 @@
             <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                 <Ellipse x:Name="HudDot" Width="8" Height="8" Fill="{ThemeResource SuccessBrush}" />
                 <TextBlock x:Name="HudStatusLabel" Text="Focus-Guard"
-                           FontSize="11" FontWeight="SemiBold"
+                           FontSize="11.5" FontWeight="SemiBold"
                            Foreground="{ThemeResource SecondaryTextBrush}" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                <Button x:Name="PauseButton" Click="OnTogglePauseClick"
-                        ToolTipService.ToolTip="Pause / Resume tracking"
-                        Width="26" Height="26" Padding="0" CornerRadius="7"
-                        Background="{ThemeResource SubtleSurfaceBrush}" BorderThickness="0">
-                    <FontIcon x:Name="PauseIcon" Glyph="&#xE769;" FontSize="11" />
-                </Button>
                 <Button Click="OnOpenDashboardClick"
                         ToolTipService.ToolTip="Open Focus-Guard"
                         Width="26" Height="26" Padding="0" CornerRadius="7"
@@ -54,17 +46,19 @@
             </StackPanel>
         </Grid>
 
-        <!-- Metrics strip: Screen Time + Subtext -->
-        <Grid Grid.Row="1" Margin="0,8,0,0" ColumnSpacing="10">
+        <!-- Metrics strip: Focus Timer when active, Screen Time when idle -->
+        <Grid Grid.Row="1" Margin="0,6,0,0" ColumnSpacing="10" VerticalAlignment="Center">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel VerticalAlignment="Center" Spacing="2">
-                <TextBlock x:Name="ScreenTimeText" Text="0s"
-                           FontSize="24" FontWeight="Bold"
-                           Foreground="{ThemeResource PrimaryTextBrush}" />
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+                <Viewbox MaxHeight="34" HorizontalAlignment="Left" Stretch="Uniform" StretchDirection="DownOnly">
+                    <TextBlock x:Name="PrimaryReadoutText" Text="0s"
+                               FontSize="24" FontWeight="Bold"
+                               Foreground="{ThemeResource PrimaryTextBrush}" />
+                </Viewbox>
                 <TextBlock x:Name="SubStatusText" Text="Eye break in 20m"
                            FontSize="11"
                            Foreground="{ThemeResource SecondaryTextBrush}"
@@ -74,7 +68,8 @@
             <TextBlock x:Name="WorkRatioChip" Grid.Column="1" Text="0% dev"
                        FontSize="12" FontWeight="Bold"
                        Foreground="{ThemeResource AccentSolidBrush}"
-                       VerticalAlignment="Center" />
+                       VerticalAlignment="Bottom"
+                       Margin="0,0,0,4" />
         </Grid>
     </Grid>
 </Window>

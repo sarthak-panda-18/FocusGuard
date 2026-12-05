@@ -30,11 +30,11 @@ public sealed class ScreenTimeTracker : IDisposable
     private int _ticksSinceFlush;
     private bool _disposed;
 
-    public bool IsPaused { get; private set; }
     public bool IsLocked => _activity.IsSessionLocked;
     public bool IsSuspended => _activity.IsSystemSuspended;
     public double CurrentIdleSeconds => IdleSeconds();
-    public bool IsCounting => !IsPaused && !IsLocked && !IsSuspended && CurrentIdleSeconds < _settings.IdleTimeoutSeconds;
+    private bool PassesIdleCheck => _settings.IdleTimeoutSeconds <= 0 || CurrentIdleSeconds < _settings.IdleTimeoutSeconds;
+    public bool IsCounting => !IsLocked && !IsSuspended && PassesIdleCheck;
 
     public event Action? DataChanged;
 
@@ -56,16 +56,7 @@ public sealed class ScreenTimeTracker : IDisposable
         _db.PruneOlderThan(_settings.RetentionDays);
     }
 
-    public void SetPaused(bool paused)
-    {
-        if (IsPaused == paused) return;
-        IsPaused = paused;
-        if (paused)
-            Flush();
-        DataChanged?.Invoke();
-    }
-
-    /// <summary>Call once per second from the background/app dispatcher timer.</summary>
+    /// <summary>Call once per second from the background timer.</summary>
     public void Tick()
     {
         var nowUtc = DateTimeOffset.UtcNow;
@@ -85,7 +76,7 @@ public sealed class ScreenTimeTracker : IDisposable
         if (gapSeconds > MaxExpectedTickGapSeconds)
             return;
 
-        if (!IsPaused && !IsLocked && !IsSuspended && CurrentIdleSeconds < _settings.IdleTimeoutSeconds)
+        if (!IsLocked && !IsSuspended && PassesIdleCheck)
         {
             var activeApp = _metadata.ResolveForegroundApp((proc, iconPath) => _db.UpdateAppIconPath(proc, iconPath));
             if (activeApp is not null)

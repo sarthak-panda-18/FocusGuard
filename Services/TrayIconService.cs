@@ -6,12 +6,11 @@ namespace FocusGuard.Services;
 
 /// <summary>
 /// Manages the persistent Windows system-tray icon (H.NotifyIcon.WinUI) with Open,
-/// Pause/Resume tracking, and Exit actions so FocusGuard runs in the background.
+/// Toggle Widget, and Exit actions so FocusGuard runs continuously in the background.
 /// </summary>
 public sealed class TrayIconService : IDisposable
 {
     private readonly TaskbarIcon _trayIcon;
-    private readonly MenuFlyoutItem _pauseItem;
     private readonly MenuFlyoutItem _widgetItem;
     private readonly ScreenTimeTracker _tracker;
     private readonly FocusController _focus;
@@ -46,22 +45,15 @@ public sealed class TrayIconService : IDisposable
             Command = new RelayCommand(_toggleWidget),
         };
 
-        _pauseItem = new MenuFlyoutItem
-        {
-            Text = "Pause tracking",
-            Command = new RelayCommand(TogglePause),
-        };
-
         var exitItem = new MenuFlyoutItem
         {
-            Text = "Exit",
+            Text = "Quit FocusGuard",
             Command = new RelayCommand(_exitApp),
         };
 
         var flyout = new MenuFlyout();
         flyout.Items.Add(openItem);
         flyout.Items.Add(_widgetItem);
-        flyout.Items.Add(_pauseItem);
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(exitItem);
 
@@ -93,15 +85,8 @@ public sealed class TrayIconService : IDisposable
 
         var today = DateOnly.FromDateTime(DateTime.Now);
         var total = ScreenTimeDatabase.FormatDuration(_tracker.GetTotalSeconds(today));
-        var state = _tracker.IsPaused ? "Paused" : (_focus.IsActive ? "Focus ON" : "Tracking");
-        _pauseItem.Text = _tracker.IsPaused ? "Resume tracking" : "Pause tracking";
+        var state = _focus.IsActive ? "Focus ON" : "Tracking";
         _trayIcon.ToolTipText = $"FocusGuard ({state}) — Today: {total}";
-    }
-
-    private void TogglePause()
-    {
-        _tracker.SetPaused(!_tracker.IsPaused);
-        UpdateStatus();
     }
 
     public void Dispose()

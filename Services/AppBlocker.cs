@@ -20,6 +20,13 @@ public sealed class AppBlocker
         "Threads", "Twitter", "Reddit", "Signal", "Viber", "LINE", "WeChat", "Slack", "Guilded"
     };
 
+    private static readonly string[] BettingProcesses =
+    {
+        "Dream11", "My11Circle", "MPL", "WinZO", "Zupee",
+        "RummyCircle", "JungleeRummy", "PokerBaazi", "Adda52", "A23",
+        "1xBet", "Parimatch", "Bet365", "Dafabet", "Lotus365", "Stake", "PokerStars"
+    };
+
     private static readonly string[] DistractingProcesses =
     {
         "Steam", "steamwebhelper", "EpicGamesLauncher",
@@ -39,6 +46,13 @@ public sealed class AppBlocker
         "Threads", "Reddit", "Discord", "Telegram", "Twitter", "Pinterest", "Bluesky"
     };
 
+    private static readonly string[] BettingAppTitleKeywords =
+    {
+        "Dream11", "My11Circle", "MPL", "WinZO", "Zupee", "RummyCircle", "JungleeRummy",
+        "PokerBaazi", "Adda52", "1xBet", "Parimatch", "Bet365", "Dafabet", "Lotus365",
+        "Stake", "Fairplay", "4rabet", "10CRIC", "Casino"
+    };
+
     private static readonly HashSet<string> ProtectedSystemProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
         "FocusGuard", "explorer", "dwm", "winlogon", "csrss", "services", "svchost",
@@ -48,24 +62,24 @@ public sealed class AppBlocker
 
     private readonly object _gate = new();
     private Timer? _timer;
-    private bool _blockSocial;
     private bool _blockDistracting;
+    private bool _blockBetting;
     private string[] _customProcesses = [];
     private int _sweeping;
 
-    public void Start(bool blockSocialApps, bool blockDistractingApps, IEnumerable<string>? customApps = null)
+    public void Start(bool blockDistractingApps, bool blockBettingApps, IEnumerable<string>? customApps = null)
     {
         lock (_gate)
         {
-            _blockSocial = blockSocialApps;
             _blockDistracting = blockDistractingApps;
+            _blockBetting = blockBettingApps;
             _customProcesses = (customApps ?? [])
                 .Where(p => !string.IsNullOrWhiteSpace(p) && !ProtectedSystemProcesses.Contains(p))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             _timer?.Dispose();
 
-            if (_blockSocial || _blockDistracting || _customProcesses.Length > 0)
+            if (_blockDistracting || _blockBetting || _customProcesses.Length > 0)
                 _timer = new Timer(_ => Sweep(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(500));
             else
                 _timer = null;
@@ -78,8 +92,8 @@ public sealed class AppBlocker
         {
             _timer?.Dispose();
             _timer = null;
-            _blockSocial = false;
             _blockDistracting = false;
+            _blockBetting = false;
             _customProcesses = [];
         }
     }
@@ -91,27 +105,30 @@ public sealed class AppBlocker
 
         try
         {
-            bool blockSocial;
             bool blockDistracting;
+            bool blockBetting;
             string[] customProcesses;
             lock (_gate)
             {
-                blockSocial = _blockSocial;
                 blockDistracting = _blockDistracting;
+                blockBetting = _blockBetting;
                 customProcesses = _customProcesses;
             }
 
-            if (blockSocial || blockDistracting)
-                KillMatchingProcesses(SocialProcesses);
-
             if (blockDistracting)
+            {
+                KillMatchingProcesses(SocialProcesses);
                 KillMatchingProcesses(DistractingProcesses);
+            }
+
+            if (blockBetting || blockDistracting)
+                KillMatchingProcesses(BettingProcesses);
 
             if (customProcesses.Length > 0)
                 KillMatchingProcesses(customProcesses);
 
-            if (blockSocial)
-                CloseHostedStoreSocialWindows();
+            if (blockDistracting || blockBetting)
+                CloseHostedStoreWindows(blockDistracting, blockBetting);
         }
         catch { /* ignore transient process/window errors */ }
         finally
@@ -137,7 +154,7 @@ public sealed class AppBlocker
         }
     }
 
-    private static void CloseHostedStoreSocialWindows()
+    private static void CloseHostedStoreWindows(bool blockDistracting, bool blockBetting)
     {
         EnumWindows((hwnd, _) =>
         {
@@ -163,7 +180,12 @@ public sealed class AppBlocker
                 return true;
 
             var title = ReadWindowTitle(hwnd);
-            if (string.IsNullOrWhiteSpace(title) || !MatchesSocialAppTitle(title))
+            if (string.IsNullOrWhiteSpace(title))
+                return true;
+
+            var match = (blockDistracting && MatchesAnyKeyword(title, SocialAppTitleKeywords)) ||
+                        ((blockBetting || blockDistracting) && MatchesAnyKeyword(title, BettingAppTitleKeywords));
+            if (!match)
                 return true;
 
             // For UWP apps inside ApplicationFrameHost, terminate the hosted CoreWindow child process too.
@@ -187,9 +209,9 @@ public sealed class AppBlocker
         }, IntPtr.Zero);
     }
 
-    private static bool MatchesSocialAppTitle(string title)
+    private static bool MatchesAnyKeyword(string title, string[] keywords)
     {
-        foreach (var kw in SocialAppTitleKeywords)
+        foreach (var kw in keywords)
         {
             if (title.Contains(kw, StringComparison.OrdinalIgnoreCase))
                 return true;

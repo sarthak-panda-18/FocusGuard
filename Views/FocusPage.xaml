@@ -6,7 +6,7 @@
     NavigationCacheMode="Disabled">
 
     <Page.Resources>
-        <Style x:Key="CategoryCardToggleStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Style x:Key="CategoryCardToggleStyle" TargetType="ToggleButton" BasedOn="{StaticResource EmberToggleButtonStyle}">
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Padding" Value="12,11" />
@@ -85,11 +85,13 @@
                                         Value="{x:Bind ViewModel.ProgressPercent, Mode=OneWay}"
                                         Foreground="{ThemeResource AccentSolidBrush}"
                                         Background="{ThemeResource BarTrackBrush}" />
-                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="{x:Bind ViewModel.CountdownText, Mode=OneWay}"
-                                                   FontSize="42" FontWeight="Bold"
-                                                   Foreground="{ThemeResource PrimaryTextBrush}"
-                                                   HorizontalAlignment="Center" />
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4" Margin="20,0">
+                                        <Viewbox MaxWidth="164" MaxHeight="56" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                                            <TextBlock Text="{x:Bind ViewModel.CountdownText, Mode=OneWay}"
+                                                       FontSize="42" FontWeight="Bold"
+                                                       Foreground="{ThemeResource PrimaryTextBrush}"
+                                                       HorizontalAlignment="Center" />
+                                        </Viewbox>
                                         <TextBlock Text="{x:Bind ViewModel.CountdownSubtext, Mode=OneWay}"
                                                    Style="{StaticResource CaptionMutedStyle}"
                                                    HorizontalAlignment="Center" />
@@ -98,18 +100,23 @@
 
                                 <StackPanel Spacing="10" HorizontalAlignment="Stretch" MinWidth="246">
                                     <Button x:Name="PrimaryFocusButton"
+                                            Style="{StaticResource EmberPillButtonStyle}"
                                             Content="{x:Bind ViewModel.PrimaryButtonText, Mode=OneWay}"
                                             IsEnabled="{x:Bind ViewModel.CanClickPrimary, Mode=OneWay}"
                                             Click="OnToggleFocusClick"
-                                            Background="{ThemeResource AccentGradientBrush}"
+                                            Background="{ThemeResource HeroGradientBrush}"
                                             Foreground="{ThemeResource HeroForegroundBrush}"
-                                            BorderThickness="0"
+                                            BorderBrush="{ThemeResource HeroBorderBrush}"
+                                            BorderThickness="1"
                                             HorizontalAlignment="Stretch" Height="46" CornerRadius="12"
                                             FontSize="15" FontWeight="Bold" />
 
                                     <Button Content="Update blocklists"
                                             IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
                                             Click="OnRefreshListsClick"
+                                            Background="{ThemeResource CardBackgroundBrush}"
+                                            BorderBrush="{ThemeResource CardBorderBrush}"
+                                            BorderThickness="1"
                                             HorizontalAlignment="Stretch" Height="38" CornerRadius="10" />
                                 </StackPanel>
 
@@ -159,6 +166,7 @@
                                         <TextBlock Text="Custom:" Style="{StaticResource CaptionMutedStyle}" VerticalAlignment="Center" />
                                         <TextBox x:Name="CustomMinutesBox"
                                                  Width="82"
+                                                 IsSpellCheckEnabled="False"
                                                  Text="{x:Bind ViewModel.CustomMinutesText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                  IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
                                                  InputScope="Number"
@@ -179,15 +187,19 @@
                                     </Grid.ColumnDefinitions>
                                     <ToggleButton Grid.Column="0" Content="25m" IsChecked="{x:Bind ViewModel.IsPreset25, Mode=OneWay}"
                                                   IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
+                                                  Style="{StaticResource EmberToggleButtonStyle}"
                                                   Tag="25" Click="OnPresetClick" CornerRadius="8" HorizontalAlignment="Stretch" />
                                     <ToggleButton Grid.Column="1" Content="45m" IsChecked="{x:Bind ViewModel.IsPreset45, Mode=OneWay}"
                                                   IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
+                                                  Style="{StaticResource EmberToggleButtonStyle}"
                                                   Tag="45" Click="OnPresetClick" CornerRadius="8" HorizontalAlignment="Stretch" />
                                     <ToggleButton Grid.Column="2" Content="60m" IsChecked="{x:Bind ViewModel.IsPreset60, Mode=OneWay}"
                                                   IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
+                                                  Style="{StaticResource EmberToggleButtonStyle}"
                                                   Tag="60" Click="OnPresetClick" CornerRadius="8" HorizontalAlignment="Stretch" />
                                     <ToggleButton Grid.Column="3" Content="90m" IsChecked="{x:Bind ViewModel.IsPreset90, Mode=OneWay}"
                                                   IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
+                                                  Style="{StaticResource EmberToggleButtonStyle}"
                                                   Tag="90" Click="OnPresetClick" CornerRadius="8" HorizontalAlignment="Stretch" />
                                 </Grid>
 
@@ -283,8 +295,8 @@
                                                 <FontIcon Glyph="&#xEA18;" FontSize="16" Foreground="{ThemeResource DangerBrush}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="Adult sites" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="StevenBlack porn blocklist" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="Safe &amp; 18+ filter" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="Explicit &amp; harmful websites" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </Grid>
                                     </ToggleButton>
@@ -330,6 +342,53 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Study-Only YouTube Card -->
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Study-only YouTube" FontWeight="SemiBold" Foreground="{ThemeResource PrimaryTextBrush}" />
+                                        <TextBlock Text="Pick your field &amp; subject below, or enter custom topics. Automatically blocks Shorts, cartoons, gaming, and entertainment tabs."
+                                                   Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1"
+                                                  IsOn="{x:Bind ViewModel.StudyYouTubeOnly, Mode=TwoWay}"
+                                                  IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
+                                                  OnContent="On" OffContent="Off" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox Grid.Column="0"
+                                              Header="Field of study"
+                                              HorizontalAlignment="Stretch"
+                                              ItemsSource="{x:Bind vm:FocusViewModel.StudyFieldOptions}"
+                                              SelectedIndex="{x:Bind ViewModel.SelectedStudyFieldIndex, Mode=TwoWay}"
+                                              IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}" />
+                                    <ComboBox Grid.Column="1"
+                                              Header="Pick subject to add"
+                                              PlaceholderText="Select a subject..."
+                                              HorizontalAlignment="Stretch"
+                                              ItemsSource="{x:Bind ViewModel.CurrentFieldSubjects, Mode=OneWay}"
+                                              SelectedIndex="{x:Bind ViewModel.SelectedStudySubjectIndex, Mode=TwoWay}"
+                                              IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}" />
+                                </Grid>
+
+                                <TextBox Header="Allowed study topics / custom subject (comma-separated)"
+                                         PlaceholderText="Select above or type your own (e.g. computer networks, dbms, organic chemistry)"
+                                         IsSpellCheckEnabled="False"
+                                         Text="{x:Bind ViewModel.StudyTopicsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- Strict Mode Card -->
                         <Border x:Name="StrictModeCard" Style="{StaticResource CardBorderStyle}">
                             <Grid ColumnSpacing="16">
@@ -355,10 +414,12 @@
                                 <TextBlock Text="Custom blocks" Style="{StaticResource SectionHeadingStyle}" />
                                 <TextBox Header="Extra blocked websites (comma-separated)"
                                          PlaceholderText="e.g. youtube.com, netflix.com, twitch.tv"
+                                         IsSpellCheckEnabled="False"
                                          Text="{x:Bind ViewModel.CustomDomainsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}" />
                                 <TextBox Header="Extra distracting app processes (comma-separated)"
                                          PlaceholderText="e.g. vlc, robloxplayerbeta"
+                                         IsSpellCheckEnabled="False"
                                          Text="{x:Bind ViewModel.CustomAppsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}" />
                             </StackPanel>

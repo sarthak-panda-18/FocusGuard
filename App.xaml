@@ -12,68 +12,242 @@
 
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#0A0B0F" />
-                    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#131620" />
-                    <SolidColorBrush x:Key="CardBorderBrush" Color="#252A3C" />
-                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#1B1F2E" />
-                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F8FAFC" />
-                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#98A2B8" />
-                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#F472B6" />
-                    <SolidColorBrush x:Key="FocusBlueBrush" Color="#60A5FA" />
-                    <SolidColorBrush x:Key="HeroForegroundBrush" Color="#140D14" />
-                    <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#CC140D14" />
-                    <SolidColorBrush x:Key="BarTrackBrush" Color="#23283A" />
-                    <SolidColorBrush x:Key="SuccessBrush" Color="#34D399" />
-                    <SolidColorBrush x:Key="WarningBrush" Color="#FBBF24" />
-                    <SolidColorBrush x:Key="DangerBrush" Color="#F87171" />
+                    <!-- Core Ember Dark palette -->
+                    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#0E0A08" />
+                    <SolidColorBrush x:Key="NavRailBackgroundBrush" Color="#140D0A" />
+                    <LinearGradientBrush x:Key="CardBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#281A14" Offset="0" />
+                        <GradientStop Color="#1D1411" Offset="0.035" />
+                        <GradientStop Color="#2B1A12" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="CardSolidBrush" Color="#1D1411" />
+                    <LinearGradientBrush x:Key="CardBorderBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#423027" Offset="0" />
+                        <GradientStop Color="#34251E" Offset="0.16" />
+                        <GradientStop Color="#34251E" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="CardBorderSolidBrush" Color="#34251E" />
+                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#D9241712" />
+                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#EDE3DC" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#9E8D81" />
+                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#D9FF8A1F" />
+                    <SolidColorBrush x:Key="FocusBlueBrush" Color="#D9FF8A1F" />
+                    <SolidColorBrush x:Key="HeroForegroundBrush" Color="#F5FFFFFF" />
+                    <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#DBFFFFFF" />
+                    <SolidColorBrush x:Key="HeroTrackBrush" Color="#3B000000" />
+                    <SolidColorBrush x:Key="BarTrackBrush" Color="#2E1F18" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="#D934D399" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#D9FBBF24" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#D9EF4444" />
+                    <SolidColorBrush x:Key="WeeklyBarDefaultBrush" Color="#4A2D1F" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedStartBrush" Color="#34D399" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedEndBrush" Color="#16A34A" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedGlowBrush" Color="#9034D399" />
+                    <SolidColorBrush x:Key="WeeklyAreaStrokeBrush" Color="#CCFF8A1F" />
+                    <SolidColorBrush x:Key="WeeklyAreaFillTopBrush" Color="#59FF8A1F" />
+                    <SolidColorBrush x:Key="WeeklyAreaFillBottomBrush" Color="#00FF8A1F" />
+
                     <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FCE7C8" Offset="0" />
-                        <GradientStop Color="#F5B4A8" Offset="0.48" />
-                        <GradientStop Color="#F472B6" Offset="1" />
+                        <GradientStop Color="#FFA24A" Offset="0" />
+                        <GradientStop Color="#C2410C" Offset="1" />
                     </LinearGradientBrush>
+                    <!-- Hero orange gradient tuned gently for softer glow and >= 4.5:1 contrast -->
+                    <LinearGradientBrush x:Key="HeroGradientBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#BA430C" Offset="0" />
+                        <GradientStop Color="#AD380C" Offset="0.45" />
+                        <GradientStop Color="#8D2F10" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="HeroBorderBrush" Color="#75FFA24A" />
                     <LinearGradientBrush x:Key="AuroraGlowBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#38BDF8" Offset="0" />
-                        <GradientStop Color="#8B5CF6" Offset="0.52" />
-                        <GradientStop Color="#F472B6" Offset="1" />
+                        <GradientStop Color="#FFA24A" Offset="0" />
+                        <GradientStop Color="#FF8A1F" Offset="0.5" />
+                        <GradientStop Color="#C2410C" Offset="1" />
                     </LinearGradientBrush>
+
+                    <!-- Creative Preloader Ember Dark brushes -->
+                    <SolidColorBrush x:Key="PreloaderBackgroundBrush" Color="#0E0A08" />
+                    <SolidColorBrush x:Key="PreloaderPulsePrimaryBrush" Color="#70FF8A1F" />
+                    <SolidColorBrush x:Key="PreloaderPulseSecondaryBrush" Color="#6034D399" />
+                    <SolidColorBrush x:Key="PreloaderGlowOuterBrush" Color="#1AFF8A1F" />
+                    <SolidColorBrush x:Key="PreloaderGlowMidBrush" Color="#26C2410C" />
+                    <SolidColorBrush x:Key="PreloaderGlowCoreBrush" Color="#20FFA24A" />
+                    <SolidColorBrush x:Key="PreloaderBracketPrimaryBrush" Color="#FFA24A" />
+                    <SolidColorBrush x:Key="PreloaderBracketSecondaryBrush" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="PreloaderTitleBrush" Color="#F6EEE8" />
+                    <SolidColorBrush x:Key="PreloaderTaglineBrush" Color="#A8978B" />
+                    <SolidColorBrush x:Key="PreloaderHintBrush" Color="#78685E" />
+
+                    <!-- Windows accent & control overrides -->
+                    <Color x:Key="SystemAccentColor">#FF8A1F</Color>
+                    <Color x:Key="SystemAccentColorLight1">#FFA24A</Color>
+                    <Color x:Key="SystemAccentColorLight2">#FF8A1F</Color>
+                    <Color x:Key="SystemAccentColorLight3">#FFB870</Color>
+                    <Color x:Key="SystemAccentColorDark1">#EA580C</Color>
+                    <Color x:Key="SystemAccentColorDark2">#C2410C</Color>
+                    <Color x:Key="SystemAccentColorDark3">#9A3412</Color>
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#E6FF8A1F" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#CCFF8A1F" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ProgressBarForeground" Color="#D4FF8A1F" />
+                    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#FFA24A" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="SliderThumbBackground" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFA24A" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FFA24A" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#1D1411" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#2B1A12" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#342219" />
+                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#3A2A22" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="ButtonForeground" Color="#F6EEE8" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#FFA24A" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPressed" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewItemForeground" Color="#A8978B" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="#F6EEE8" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#140D0A" />
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#140D0A" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#D9FF8A1F" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#F5FFFFFF" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#F5FFFFFF" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#F5FFFFFF" />
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#F4F6FA" />
-                    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="CardBorderBrush" Color="#E2E8F0" />
-                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#EEF2F8" />
-                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#0F172A" />
-                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#64748B" />
-                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#DB2777" />
-                    <SolidColorBrush x:Key="FocusBlueBrush" Color="#2563EB" />
-                    <SolidColorBrush x:Key="HeroForegroundBrush" Color="#181018" />
-                    <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#CC181018" />
-                    <SolidColorBrush x:Key="BarTrackBrush" Color="#E5EAF2" />
-                    <SolidColorBrush x:Key="SuccessBrush" Color="#059669" />
-                    <SolidColorBrush x:Key="WarningBrush" Color="#D97706" />
-                    <SolidColorBrush x:Key="DangerBrush" Color="#DC2626" />
+                    <!-- Core Ember Light palette -->
+                    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#FFF7F0" />
+                    <SolidColorBrush x:Key="NavRailBackgroundBrush" Color="#FFF1E6" />
+                    <LinearGradientBrush x:Key="CardBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#FFFFFF" Offset="0" />
+                        <GradientStop Color="#FFFFFF" Offset="0.04" />
+                        <GradientStop Color="#FFEDE0" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="CardSolidBrush" Color="#FFFFFF" />
+                    <LinearGradientBrush x:Key="CardBorderBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#F2FFFFFF" Offset="0" />
+                        <GradientStop Color="#EAD4C2" Offset="0.14" />
+                        <GradientStop Color="#EAD4C2" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="CardBorderSolidBrush" Color="#EAD4C2" />
+                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#D9FFF1E6" />
+                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#301C13" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#786356" />
+                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#D9EA580C" />
+                    <SolidColorBrush x:Key="FocusBlueBrush" Color="#D9EA580C" />
+                    <SolidColorBrush x:Key="HeroForegroundBrush" Color="#F5FFFFFF" />
+                    <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#DBFFFFFF" />
+                    <SolidColorBrush x:Key="HeroTrackBrush" Color="#3B000000" />
+                    <SolidColorBrush x:Key="BarTrackBrush" Color="#EED9C8" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="#E016A34A" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#E0D97706" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#E0DC2626" />
+                    <SolidColorBrush x:Key="WeeklyBarDefaultBrush" Color="#FB923C" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedStartBrush" Color="#34D399" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedEndBrush" Color="#16A34A" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedGlowBrush" Color="#8016A34A" />
+                    <SolidColorBrush x:Key="WeeklyAreaStrokeBrush" Color="#CCEA580C" />
+                    <SolidColorBrush x:Key="WeeklyAreaFillTopBrush" Color="#4DEA580C" />
+                    <SolidColorBrush x:Key="WeeklyAreaFillBottomBrush" Color="#00EA580C" />
+
                     <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FFF2DA" Offset="0" />
-                        <GradientStop Color="#F8C6B4" Offset="0.48" />
-                        <GradientStop Color="#F472B6" Offset="1" />
+                        <GradientStop Color="#FB923C" Offset="0" />
+                        <GradientStop Color="#EA580C" Offset="1" />
                     </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="HeroGradientBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#BC420C" Offset="0" />
+                        <GradientStop Color="#AC370B" Offset="0.5" />
+                        <GradientStop Color="#8E2E10" Offset="1" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="HeroBorderBrush" Color="#75FB923C" />
                     <LinearGradientBrush x:Key="AuroraGlowBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#0284C7" Offset="0" />
-                        <GradientStop Color="#7C3AED" Offset="0.52" />
-                        <GradientStop Color="#DB2777" Offset="1" />
+                        <GradientStop Color="#FB923C" Offset="0" />
+                        <GradientStop Color="#EA580C" Offset="1" />
                     </LinearGradientBrush>
+
+                    <!-- Creative Preloader Ember Light brushes -->
+                    <SolidColorBrush x:Key="PreloaderBackgroundBrush" Color="#FFF7F0" />
+                    <SolidColorBrush x:Key="PreloaderPulsePrimaryBrush" Color="#70EA580C" />
+                    <SolidColorBrush x:Key="PreloaderPulseSecondaryBrush" Color="#5516A34A" />
+                    <SolidColorBrush x:Key="PreloaderGlowOuterBrush" Color="#18EA580C" />
+                    <SolidColorBrush x:Key="PreloaderGlowMidBrush" Color="#22FB923C" />
+                    <SolidColorBrush x:Key="PreloaderGlowCoreBrush" Color="#26FED7AA" />
+                    <SolidColorBrush x:Key="PreloaderBracketPrimaryBrush" Color="#EA580C" />
+                    <SolidColorBrush x:Key="PreloaderBracketSecondaryBrush" Color="#FB923C" />
+                    <SolidColorBrush x:Key="PreloaderTitleBrush" Color="#2A1810" />
+                    <SolidColorBrush x:Key="PreloaderTaglineBrush" Color="#7A6558" />
+                    <SolidColorBrush x:Key="PreloaderHintBrush" Color="#9E897B" />
+
+                    <!-- Windows accent & control overrides -->
+                    <Color x:Key="SystemAccentColor">#EA580C</Color>
+                    <Color x:Key="SystemAccentColorLight1">#FB923C</Color>
+                    <Color x:Key="SystemAccentColorLight2">#F97316</Color>
+                    <Color x:Key="SystemAccentColorLight3">#FDBA74</Color>
+                    <Color x:Key="SystemAccentColorDark1">#EA580C</Color>
+                    <Color x:Key="SystemAccentColorDark2">#C2410C</Color>
+                    <Color x:Key="SystemAccentColorDark3">#9A3412</Color>
+                    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#EA580C" />
+                    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#E6EA580C" />
+                    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#CCEA580C" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ProgressBarForeground" Color="#D4EA580C" />
+                    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#EA580C" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#FB923C" />
+                    <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="SliderThumbBackground" Color="#EA580C" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FB923C" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#EA580C" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FB923C" />
+                    <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#FFEDE0" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#FDE2CF" />
+                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#F0DCCB" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#EA580C" />
+                    <SolidColorBrush x:Key="ButtonForeground" Color="#2A1810" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#EA580C" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#EA580C" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="#FB923C" />
+                    <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPressed" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="NavigationViewItemForeground" Color="#7A6558" />
+                    <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="#2A1810" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#FFF1E6" />
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#FFF1E6" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#D9EA580C" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#EA580C" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#C2410C" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#F5FFFFFF" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#F5FFFFFF" />
+                    <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#F5FFFFFF" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <CornerRadius x:Key="CardCornerRadius">18</CornerRadius>
+            <CornerRadius x:Key="CardCornerRadius">20</CornerRadius>
             <Thickness x:Key="CardPadding">20</Thickness>
 
             <Style x:Key="CardBorderStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="18" />
+                <Setter Property="CornerRadius" Value="20" />
                 <Setter Property="Padding" Value="20" />
             </Style>
 
@@ -81,13 +255,15 @@
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="16" />
+                <Setter Property="CornerRadius" Value="20" />
                 <Setter Property="Padding" Value="16,14" />
             </Style>
 
             <Style x:Key="HeroGradientCardStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource AccentGradientBrush}" />
-                <Setter Property="CornerRadius" Value="18" />
+                <Setter Property="Background" Value="{ThemeResource HeroGradientBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource HeroBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="20" />
                 <Setter Property="Padding" Value="22" />
             </Style>
 
@@ -100,6 +276,132 @@
             <Style x:Key="CaptionMutedStyle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="Foreground" Value="{ThemeResource SecondaryTextBrush}" />
+            </Style>
+
+            <!-- Preserves custom Background/BorderBrush/Foreground across hover, press, and theme transitions -->
+            <Style x:Key="EmberPillButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="RootBorder"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    Padding="{TemplateBinding Padding}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="RootBorder.Opacity" Value="0.88" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="RootBorder.Opacity" Value="0.76" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="RootBorder.Opacity" Value="0.45" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Custom Ember ToggleButton template: rich burnt orange gradient + white text when checked -->
+            <Style x:Key="EmberToggleButtonStyle" TargetType="ToggleButton">
+                <Setter Property="Background" Value="{ThemeResource SubtleSurfaceBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Foreground" Value="{ThemeResource PrimaryTextBrush}" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Padding" Value="12,8" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="ToggleRoot"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}"
+                                    Padding="{TemplateBinding Padding}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="ToggleRoot.Opacity" Value="0.88" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="ToggleRoot.Opacity" Value="0.78" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ToggleRoot.Opacity" Value="0.45" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Checked">
+                                            <VisualState.Setters>
+                                                <Setter Target="ToggleRoot.Background" Value="{ThemeResource HeroGradientBrush}" />
+                                                <Setter Target="ToggleRoot.BorderBrush" Value="{ThemeResource HeroBorderBrush}" />
+                                                <Setter Target="ToggleContent.Foreground" Value="{ThemeResource HeroForegroundBrush}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="ToggleRoot.Background" Value="{ThemeResource HeroGradientBrush}" />
+                                                <Setter Target="ToggleRoot.BorderBrush" Value="{ThemeResource HeroBorderBrush}" />
+                                                <Setter Target="ToggleContent.Foreground" Value="{ThemeResource HeroForegroundBrush}" />
+                                                <Setter Target="ToggleRoot.Opacity" Value="0.90" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedPressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="ToggleRoot.Background" Value="{ThemeResource HeroGradientBrush}" />
+                                                <Setter Target="ToggleRoot.BorderBrush" Value="{ThemeResource HeroBorderBrush}" />
+                                                <Setter Target="ToggleContent.Foreground" Value="{ThemeResource HeroForegroundBrush}" />
+                                                <Setter Target="ToggleRoot.Opacity" Value="0.80" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="CheckedDisabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ToggleRoot.Background" Value="{ThemeResource HeroGradientBrush}" />
+                                                <Setter Target="ToggleRoot.BorderBrush" Value="{ThemeResource HeroBorderBrush}" />
+                                                <Setter Target="ToggleContent.Foreground" Value="{ThemeResource HeroForegroundBrush}" />
+                                                <Setter Target="ToggleRoot.Opacity" Value="0.50" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                                <ContentPresenter x:Name="ToggleContent"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                  Foreground="{TemplateBinding Foreground}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
         </ResourceDictionary>
     </Application.Resources>

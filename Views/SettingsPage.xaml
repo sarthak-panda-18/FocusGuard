@@ -76,9 +76,9 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="3">
-                            <TextBlock Text="Mute intro &amp; completion chimes" FontWeight="SemiBold"
+                            <TextBlock Text="Mute startup &amp; completion chimes" FontWeight="SemiBold"
                                        Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Silence startup preloader music and Pomodoro transition chimes."
+                            <TextBlock Text="Silence startup preloader audio and Pomodoro transition chimes."
                                        Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                         <ToggleSwitch Grid.Column="1"
@@ -96,10 +96,10 @@
                         <StackPanel Spacing="3">
                             <TextBlock Text="Idle timeout" FontWeight="SemiBold"
                                        Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Pause counting after this long without mouse or keyboard input."
+                            <TextBlock Text="Keep counting even without mouse/keyboard input while unlocked, or pause after inactivity."
                                        Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
                         </StackPanel>
-                        <ComboBox Grid.Column="1" Width="150"
+                        <ComboBox Grid.Column="1" Width="190"
                                   ItemsSource="{x:Bind ViewModel.IdleOptions}"
                                   SelectedIndex="{x:Bind ViewModel.IdleIndex, Mode=TwoWay}"
                                   VerticalAlignment="Center" />

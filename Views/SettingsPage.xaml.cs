@@ -10,26 +10,10 @@ namespace FocusGuard.Views;
 public sealed partial class SettingsPage : Page
 {
     public SettingsViewModel ViewModel { get; private set; } = null!;
-    private bool _motionWired;
 
     public SettingsPage()
     {
         InitializeComponent();
-        Loaded += OnPageLoaded;
-    }
-
-    private void OnPageLoaded(object sender, RoutedEventArgs e)
-    {
-        UIElement[] cards = [AppearanceCard, StartupCard, WellnessCard, PrivacyCard, UpdatesCard];
-        UiMotion.AnimateEntrance(cards, staggerMs: 50);
-
-        if (_motionWired) return;
-        _motionWired = true;
-        foreach (var card in cards)
-        {
-            if (card is FrameworkElement fe)
-                UiMotion.AttachInteractiveHover(fe, hoverScale: 1.008f, hoverLiftY: -1.5f);
-        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

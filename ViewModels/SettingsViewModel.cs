@@ -14,7 +14,7 @@ public sealed record ReleaseNoteItem(string Version, string Headline, IReadOnlyL
 public sealed class SettingsViewModel : ObservableObject
 {
     private const string StoreProductId = "9NT95FD2SQLJ";
-    private static readonly int[] IdleOptionsSeconds = [60, 180, 300, 600, 900];
+    private static readonly int[] IdleOptionsSeconds = [0, 60, 180, 300, 600, 900];
     private static readonly int[] RetentionOptionsDays = [30, 60, 90, 180, 365];
     private static readonly int[] EyeBreakOptionsMinutes = [15, 20, 30, 45];
     private static readonly int[] HydrationOptionsMinutes = [30, 45, 60, 90];
@@ -42,7 +42,7 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _suppressStartupSync;
 
     public IReadOnlyList<string> ThemeOptions { get; } = ["System default", "Light", "Dark"];
-    public IReadOnlyList<string> IdleOptions { get; } = ["1 minute", "3 minutes", "5 minutes", "10 minutes", "15 minutes"];
+    public IReadOnlyList<string> IdleOptions { get; } = ["Never (always count)", "1 minute", "3 minutes", "5 minutes", "10 minutes", "15 minutes"];
     public IReadOnlyList<string> RetentionOptions { get; } = ["30 days", "60 days", "90 days", "180 days", "365 days"];
     public IReadOnlyList<string> EyeBreakOptions { get; } = ["15 minutes", "20 minutes", "30 minutes", "45 minutes"];
     public IReadOnlyList<string> HydrationOptions { get; } = ["30 minutes", "45 minutes", "60 minutes", "90 minutes"];
@@ -52,13 +52,13 @@ public sealed class SettingsViewModel : ObservableObject
     public IReadOnlyList<ReleaseNoteItem> ReleaseNotes { get; } =
     [
         new ReleaseNoteItem(
-            "v1.1.1",
-            "Animated Bento UI, Websites, Wellness Breaks & Focus Session Fixes",
+            "v1.1.3",
+            "Instant Focus Start, Centered Preloader, Study YouTube & Background Sync",
             [
-                "• Reimagined Bento Dashboard with GPU Composition hover animations, time-of-day greeting, Work/Dev goal gauge, PC unlocks counter, and Peak Hour insight.",
-                "• Added zero-extension Top Websites tracking with one-click site blocking right from the Dashboard.",
-                "• Added always-on-top Floating Desktop Mini Widget, 20-20-20 Eye Rest & Hydration break reminders, and Focus Mode reactor animations.",
-                "• Fixed Windows StartupTask auto-tracking at boot with unelevated asInvoker execution, single-instance lock, IDE categorization, and Store updates."
+                "• Moved navigation to a clean top tab bar with instant launch and zero distracting startup/card animations.",
+                "• Fixed background screen-time tracking to run continuously on a dedicated timer even when minimized to the tray.",
+                "• Added Study-only YouTube filtering (allows lectures & courses, closes Shorts/entertainment tabs) and expanded local betting & safe-web filters.",
+                "• Floating Mini Widget now displays active Focus countdown during Focus sessions, Hourly Activity shows AM/PM labels, and unchecked Distracting Apps no longer blocks Discord."
             ])
     ];
 
@@ -288,7 +288,7 @@ public sealed class SettingsViewModel : ObservableObject
 
         var idle = _services.Settings.IdleTimeoutSeconds;
         _idleIndex = Array.IndexOf(IdleOptionsSeconds, idle);
-        if (_idleIndex < 0) _idleIndex = 2; // 5m default
+        if (_idleIndex < 0) _idleIndex = 0; // Always count default
 
         var ret = _services.Settings.RetentionDays;
         _retentionIndex = Array.IndexOf(RetentionOptionsDays, ret);

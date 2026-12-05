@@ -1,6 +1,5 @@
 using FocusGuard.Services;
 using FocusGuard.Views;
-using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -8,7 +7,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using Windows.Graphics;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 
@@ -18,9 +16,11 @@ public sealed partial class MainWindow : Window
 {
     private readonly AppServices _services;
     private readonly DispatcherQueueTimer _headerTimer;
+    private DispatcherQueueTimer? _introFallbackTimer;
     private MediaPlayer? _introPlayer;
-    private bool _didApplyStartupWindowMode;
     private string _currentTag = "dashboard";
+    private bool _introStarted;
+    private bool _introBegan;
 
     public MainWindow(AppServices services)
     {
@@ -28,7 +28,12 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
 
         Title = "FocusGuard";
-        AppWindow.Resize(new SizeInt32(1280, 820));
+        var displayArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        if (displayArea is not null)
+            AppWindow.MoveAndResize(displayArea.WorkArea);
+        EnsureMaximized();
+
+        AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
         _services.Theme.Attach(this);
@@ -40,63 +45,63 @@ public sealed partial class MainWindow : Window
         _headerTimer.Tick += (_, _) => UpdateHeaderStatus();
         _headerTimer.Start();
 
-        Activated += OnFirstActivated;
-        Closed += (_, _) => StopIntroAudio();
+        IntroOverlay.Loaded += OnIntroOverlayLoaded;
+        Closed += (_, _) =>
+        {
+            _introFallbackTimer?.Stop();
+            StopIntroAudio();
+        };
 
         UpdateHeaderStatus();
-        UiMotion.StartPulse(StatusPulseRing, 0.85f, 1.85f, 1650);
-        UiMotion.AttachInteractiveHover(HeaderStatusButton, 1.03f, -1f);
-        UiMotion.AttachInteractiveHover(FloatingWidgetButton, 1.06f, -1f);
-        UiMotion.AttachInteractiveHover(ThemeToggleButton, 1.06f, -1f);
         NavigateTo("dashboard");
-        StartIntro();
     }
 
-    private void OnFirstActivated(object sender, WindowActivatedEventArgs args)
+    private void OnIntroOverlayLoaded(object sender, RoutedEventArgs e)
     {
-        if (_didApplyStartupWindowMode) return;
-        _didApplyStartupWindowMode = true;
+        if (_introStarted) return;
+        _introStarted = true;
 
-        // Apply after Show()/Activate() so H.NotifyIcon ShowWindow doesn't reset size or titlebar.
-        DispatcherQueue.TryEnqueue(() =>
+        if (_services.Settings.MuteIntroSound)
         {
-            try
-            {
-                if (IntroOverlay.Visibility == Visibility.Visible)
-                {
-                    AppTitleBar.Visibility = Visibility.Collapsed;
-                    AppWindow.TitleBar.ExtendsContentIntoTitleBar = false;
-                    AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
-                }
-                else if (AppWindow.Presenter is OverlappedPresenter p)
-                {
-                    p.Maximize();
-                }
-            }
-            catch { }
-        });
-    }
-
-    private void StartIntro()
-    {
-        if (!_services.Settings.MuteIntroSound)
-        {
-            try
-            {
-                _introPlayer = new MediaPlayer
-                {
-                    Volume = 0.65,
-                    IsLoopingEnabled = false,
-                };
-                _introPlayer.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Assets/PreloaderIntro.wav"));
-                _introPlayer.Play();
-            }
-            catch
-            {
-                StopIntroAudio();
-            }
+            DispatcherQueue.TryEnqueue(BeginIntroPlaybackAndStoryboard);
+            return;
         }
 
+        try
+        {
+            _introPlayer = new MediaPlayer
+            {
+                Volume = 0.65,
+                IsLoopingEnabled = false,
+                AutoPlay = false,
+            };
+            _introPlayer.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(BeginIntroPlaybackAndStoryboard);
+            _introPlayer.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(BeginIntroPlaybackAndStoryboard);
+            _introPlayer.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Assets/PreloaderIntro.wav"));
+
+            // Never stall the preloader if an audio endpoint takes too long to initialize.
+            _introFallbackTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            _introFallbackTimer.Interval = TimeSpan.FromMilliseconds(250);
+            _introFallbackTimer.IsRepeating = false;
+            _introFallbackTimer.Tick += (_, _) => BeginIntroPlaybackAndStoryboard();
+            _introFallbackTimer.Start();
+        }
+        catch
+        {
+            StopIntroAudio();
+            BeginIntroPlaybackAndStoryboard();
+        }
+    }
+
+    private void BeginIntroPlaybackAndStoryboard()
+    {
+        if (_introBegan) return;
+        _introBegan = true;
+
+        _introFallbackTimer?.Stop();
+        _introFallbackTimer = null;
+
+        try { _introPlayer?.Play(); } catch { StopIntroAudio(); }
         IntroStoryboard.Begin();
     }
 
@@ -126,40 +131,31 @@ public sealed partial class MainWindow : Window
     {
         StopIntroAudio();
         IntroOverlay.Visibility = Visibility.Collapsed;
-        try
-        {
-            if (AppWindow.Presenter.Kind != AppWindowPresenterKind.Overlapped)
-                AppWindow.SetPresenter(AppWindowPresenterKind.Overlapped);
-            AppTitleBar.Visibility = Visibility.Visible;
-            AppWindow.TitleBar.ExtendsContentIntoTitleBar = true;
-            SetTitleBar(AppTitleBar);
-            if (AppWindow.Presenter is OverlappedPresenter p)
-                p.Maximize();
-        }
-        catch { }
     }
 
-    public void NavigateToSection(string tag)
+    public void EnsureMaximized()
     {
-        foreach (var obj in NavView.MenuItems.Concat(NavView.FooterMenuItems))
+        if (AppWindow.Presenter is OverlappedPresenter presenter &&
+            presenter.State != OverlappedPresenterState.Maximized)
         {
-            if (obj is NavigationViewItem item && Equals(item.Tag, tag))
-            {
-                NavView.SelectedItem = item;
-                break;
-            }
+            presenter.Maximize();
         }
-        NavigateTo(tag);
     }
 
-    private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    public void NavigateToSection(string tag) => NavigateTo(tag);
+
+    private void OnNavPillClick(object sender, RoutedEventArgs e)
     {
-        if (args.SelectedItem is NavigationViewItem item && item.Tag is string tag)
+        if (sender is Button { Tag: string tag })
             NavigateTo(tag);
     }
 
     private void NavigateTo(string tag)
     {
+        var oldIdx = _currentTag switch { "focus" => 1, "settings" => 2, _ => 0 };
+        var newIdx = tag switch { "focus" => 1, "settings" => 2, _ => 0 };
+        var isInitial = ContentFrame.CurrentSourcePageType is null;
+
         _currentTag = tag;
         var (pageType, title) = tag switch
         {
@@ -169,8 +165,46 @@ public sealed partial class MainWindow : Window
         };
 
         PageHeaderTitle.Text = title;
+        UpdateNavPillVisuals();
         if (ContentFrame.CurrentSourcePageType != pageType)
-            ContentFrame.Navigate(pageType, _services, new DrillInNavigationTransitionInfo());
+        {
+            NavigationTransitionInfo transition = isInitial
+                ? new SuppressNavigationTransitionInfo()
+                : new SlideNavigationTransitionInfo
+                {
+                    Effect = newIdx >= oldIdx
+                        ? SlideNavigationTransitionEffect.FromRight
+                        : SlideNavigationTransitionEffect.FromLeft
+                };
+            ContentFrame.Navigate(pageType, _services, transition);
+        }
+    }
+
+    private void UpdateNavPillVisuals()
+    {
+        var isDark = Content is FrameworkElement root ? root.ActualTheme == ElementTheme.Dark : _services.Theme.IsDark;
+        var dictKey = isDark ? "Dark" : "Light";
+        if (!Application.Current.Resources.ThemeDictionaries.TryGetValue(dictKey, out var obj) ||
+            obj is not ResourceDictionary dict)
+            return;
+
+        var activeBg = dict["HeroGradientBrush"] as Brush;
+        var activeBorder = dict["HeroBorderBrush"] as Brush;
+        var activeFg = dict["HeroForegroundBrush"] as Brush;
+        var inactiveFg = dict["SecondaryTextBrush"] as Brush;
+        var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+        void Apply(Button btn, FontIcon icon, TextBlock text, bool isSelected)
+        {
+            btn.Background = isSelected ? activeBg : transparent;
+            btn.BorderBrush = isSelected ? activeBorder : transparent;
+            icon.Foreground = isSelected ? activeFg : inactiveFg;
+            text.Foreground = isSelected ? activeFg : inactiveFg;
+        }
+
+        Apply(NavDashboardBtn, NavDashboardIcon, NavDashboardText, _currentTag == "dashboard");
+        Apply(NavFocusBtn, NavFocusIcon, NavFocusText, _currentTag == "focus");
+        Apply(NavSettingsBtn, NavSettingsIcon, NavSettingsText, _currentTag == "settings");
     }
 
     private void OnHeaderStatusClick(object sender, RoutedEventArgs e)
@@ -191,11 +225,12 @@ public sealed partial class MainWindow : Window
     private void OnThemeChanged(bool isDark)
     {
         UpdateThemeToggleIcon(isDark);
+        UpdateNavPillVisuals();
+        UpdateHeaderStatus();
     }
 
     private void UpdateThemeToggleIcon(bool isDark)
     {
-        // Show Sun when dark (click for Light), Moon when light (click for Dark)
         ThemeToggleIcon.Glyph = isDark ? "\uE706" : "\uE708";
     }
 
@@ -215,23 +250,14 @@ public sealed partial class MainWindow : Window
             var left = session.EndsAt - DateTimeOffset.Now;
             if (left < TimeSpan.Zero) left = TimeSpan.Zero;
             HeaderStatusText.Text = $"Focus ON • {(int)left.TotalMinutes:00}:{left.Seconds:00}";
-            var brush = (Brush)Application.Current.Resources["AccentSolidBrush"];
-            StatusDot.Fill = brush;
-            StatusPulseRing.Fill = brush;
-        }
-        else if (_services.Tracker.IsPaused)
-        {
-            HeaderStatusText.Text = "Tracking paused";
-            var brush = (Brush)Application.Current.Resources["WarningBrush"];
-            StatusDot.Fill = brush;
-            StatusPulseRing.Fill = brush;
+            StatusDot.Fill = (Brush)Application.Current.Resources["SuccessBrush"];
+            HeaderStatusText.Foreground = (Brush)Application.Current.Resources["SuccessBrush"];
         }
         else
         {
             HeaderStatusText.Text = "Tracking active";
-            var brush = (Brush)Application.Current.Resources["SuccessBrush"];
-            StatusDot.Fill = brush;
-            StatusPulseRing.Fill = brush;
+            StatusDot.Fill = (Brush)Application.Current.Resources["SuccessBrush"];
+            HeaderStatusText.Foreground = (Brush)Application.Current.Resources["SecondaryTextBrush"];
         }
     }
 }

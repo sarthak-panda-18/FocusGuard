@@ -84,19 +84,23 @@ public sealed class ThemeService
 
         if (dark)
         {
-            titleBar.ButtonForegroundColor = Color.FromArgb(255, 248, 250, 252);
-            titleBar.ButtonHoverForegroundColor = Colors.White;
-            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(30, 255, 255, 255);
-            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(50, 255, 255, 255);
-            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(255, 148, 163, 184);
+            titleBar.BackgroundColor = Color.FromArgb(255, 14, 10, 8);
+            titleBar.InactiveBackgroundColor = Color.FromArgb(255, 14, 10, 8);
+            titleBar.ButtonForegroundColor = Color.FromArgb(255, 246, 238, 232);
+            titleBar.ButtonHoverForegroundColor = Color.FromArgb(255, 255, 138, 31);
+            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(32, 255, 138, 31);
+            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(52, 194, 65, 12);
+            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(255, 168, 151, 139);
         }
         else
         {
-            titleBar.ButtonForegroundColor = Color.FromArgb(255, 15, 23, 42);
-            titleBar.ButtonHoverForegroundColor = Colors.Black;
-            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(20, 15, 23, 42);
-            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(40, 15, 23, 42);
-            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(255, 100, 116, 139);
+            titleBar.BackgroundColor = Color.FromArgb(255, 255, 247, 240);
+            titleBar.InactiveBackgroundColor = Color.FromArgb(255, 255, 247, 240);
+            titleBar.ButtonForegroundColor = Color.FromArgb(255, 42, 24, 16);
+            titleBar.ButtonHoverForegroundColor = Color.FromArgb(255, 234, 88, 12);
+            titleBar.ButtonHoverBackgroundColor = Color.FromArgb(24, 234, 88, 12);
+            titleBar.ButtonPressedBackgroundColor = Color.FromArgb(44, 234, 88, 12);
+            titleBar.ButtonInactiveForegroundColor = Color.FromArgb(255, 122, 101, 88);
         }
     }
 }

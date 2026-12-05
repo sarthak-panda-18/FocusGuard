@@ -13,6 +13,10 @@ public sealed class FocusViewModel : ObservableObject
     private bool _blockGambling = true;
     private bool _blockApps = true;
     private bool _strictMode;
+    private bool _studyYouTubeOnly;
+    private string _studyTopicsText = string.Empty;
+    private int _selectedStudyFieldIndex;
+    private int _selectedStudySubjectIndex = -1;
     private bool _pomodoroEnabled;
     private string _pomodoroBreakText = "5";
     private string _customDomainsText = string.Empty;
@@ -36,12 +40,74 @@ public sealed class FocusViewModel : ObservableObject
     public static IReadOnlyList<string> HourOptions { get; } =
         Enumerable.Range(0, 24).Select(h => $"{h:00}:00").ToArray();
 
+    private static readonly (string Field, string[] Subjects)[] StudyCatalog =
+    [
+        ("Computer Science & IT",
+        [
+            "Computer Networks", "Data Structures & Algorithms", "Database Management Systems",
+            "Operating Systems", "Object Oriented Programming", "Software Engineering",
+            "System Design", "Compiler Design", "Computer Architecture",
+            "Machine Learning", "Artificial Intelligence", "Deep Learning",
+            "Cybersecurity", "Cloud Computing", "Web Development", "Python", "Java", "C++", "SQL"
+        ]),
+        ("Engineering & Core",
+        [
+            "Engineering Mathematics", "Digital Electronics", "Signal Processing",
+            "Control Systems", "Thermodynamics", "Fluid Mechanics",
+            "Strength of Materials", "Electrical Circuits", "VLSI Design", "Embedded Systems"
+        ]),
+        ("Mathematics & Science",
+        [
+            "Mathematics", "Calculus", "Linear Algebra", "Probability & Statistics",
+            "Discrete Mathematics", "Differential Equations", "Physics", "Quantum Mechanics",
+            "Electromagnetism", "Organic Chemistry", "Inorganic Chemistry",
+            "Physical Chemistry", "Biology", "Biotechnology"
+        ]),
+        ("Medical & Healthcare",
+        [
+            "Human Anatomy", "Human Physiology", "Biochemistry", "Pathology",
+            "Pharmacology", "Microbiology", "Community Medicine", "General Medicine", "Surgery"
+        ]),
+        ("Commerce, Finance & Business",
+        [
+            "Financial Accounting", "Cost Accounting", "Microeconomics", "Macroeconomics",
+            "Corporate Finance", "Investment Analysis", "Marketing Management",
+            "Business Law", "Taxation", "Auditing"
+        ]),
+        ("Arts, Law & Humanities",
+        [
+            "World History", "Modern History", "Political Science", "Constitutional Law",
+            "Indian Polity", "Geography", "Sociology", "Psychology", "Philosophy", "English Literature"
+        ]),
+        ("Competitive Exams",
+        [
+            "GATE", "UPSC", "JEE", "NEET", "CAT", "GRE", "GMAT", "IELTS"
+        ]),
+        ("Languages & Design",
+        [
+            "Communication Skills", "Spanish", "French", "German", "Japanese",
+            "UI/UX Design", "Figma", "3D Modeling"
+        ])
+    ];
+
+    public static IReadOnlyList<string> StudyFieldOptions { get; } =
+        StudyCatalog.Select(c => c.Field).ToArray();
+
     public FocusViewModel(AppServices services)
     {
         _services = services;
+        _blockSocial = services.Settings.BlockSocialEnabled;
+        _blockAdult = services.Settings.BlockAdultEnabled;
+        _blockGambling = services.Settings.BlockGamblingEnabled;
+        _blockApps = services.Settings.BlockAppsEnabled;
+        _strictMode = services.Settings.StrictModeEnabled;
+        _studyYouTubeOnly = services.Settings.StudyYouTubeEnabled;
+        _studyTopicsText = services.Settings.StudyYouTubeTopics;
         _pomodoroEnabled = services.Settings.PomodoroEnabled;
         _pomodoroBreakText = services.Settings.PomodoroBreakMinutes.ToString();
-        _selectedMinutes = _pomodoroEnabled ? services.Settings.PomodoroWorkMinutes : 45;
+        _selectedMinutes = _pomodoroEnabled
+            ? services.Settings.PomodoroWorkMinutes
+            : services.Settings.SelectedFocusMinutes;
         _sessionTotalSeconds = _selectedMinutes * 60;
         _countdownText = FormatTime(TimeSpan.FromMinutes(_selectedMinutes));
         _customDomainsText = services.Settings.CustomBlockedDomains;
@@ -53,6 +119,8 @@ public sealed class FocusViewModel : ObservableObject
 
         RefreshState();
         RefreshStreak();
+        if (_services.Focus.IsActive && _services.Focus.Current is { } current)
+            MessageText = BuildActiveSessionMessage(current);
     }
 
     public string CustomMinutesText
@@ -89,6 +157,7 @@ public sealed class FocusViewModel : ObservableObject
             {
                 _sessionTotalSeconds = clamped * 60;
                 CountdownText = FormatTime(TimeSpan.FromMinutes(clamped));
+                _services.Settings.SelectedFocusMinutes = clamped;
                 if (_pomodoroEnabled)
                     _services.Settings.PomodoroWorkMinutes = clamped;
                 OnPropertyChanged(nameof(CustomMinutesText));
@@ -106,11 +175,141 @@ public sealed class FocusViewModel : ObservableObject
     public bool IsPreset60 => _selectedMinutes == 60;
     public bool IsPreset90 => _selectedMinutes == 90;
 
-    public bool BlockSocial { get => _blockSocial; set => SetProperty(ref _blockSocial, value); }
-    public bool BlockAdult { get => _blockAdult; set => SetProperty(ref _blockAdult, value); }
-    public bool BlockGambling { get => _blockGambling; set => SetProperty(ref _blockGambling, value); }
-    public bool BlockApps { get => _blockApps; set => SetProperty(ref _blockApps, value); }
-    public bool StrictMode { get => _strictMode; set => SetProperty(ref _strictMode, value); }
+    public bool BlockSocial
+    {
+        get => _blockSocial;
+        set
+        {
+            if (SetProperty(ref _blockSocial, value))
+            {
+                _services.Settings.BlockSocialEnabled = value;
+                if (!_isActive) MessageText = string.Empty;
+            }
+        }
+    }
+
+    public bool BlockAdult
+    {
+        get => _blockAdult;
+        set
+        {
+            if (SetProperty(ref _blockAdult, value))
+            {
+                _services.Settings.BlockAdultEnabled = value;
+                if (!_isActive) MessageText = string.Empty;
+            }
+        }
+    }
+
+    public bool BlockGambling
+    {
+        get => _blockGambling;
+        set
+        {
+            if (SetProperty(ref _blockGambling, value))
+            {
+                _services.Settings.BlockGamblingEnabled = value;
+                if (!_isActive) MessageText = string.Empty;
+            }
+        }
+    }
+
+    public bool BlockApps
+    {
+        get => _blockApps;
+        set
+        {
+            if (SetProperty(ref _blockApps, value))
+            {
+                _services.Settings.BlockAppsEnabled = value;
+                if (!_isActive) MessageText = string.Empty;
+            }
+        }
+    }
+
+    public bool StrictMode
+    {
+        get => _strictMode;
+        set
+        {
+            if (SetProperty(ref _strictMode, value))
+            {
+                _services.Settings.StrictModeEnabled = value;
+                if (!_isActive) MessageText = string.Empty;
+            }
+        }
+    }
+
+    public bool StudyYouTubeOnly
+    {
+        get => _studyYouTubeOnly;
+        set
+        {
+            if (SetProperty(ref _studyYouTubeOnly, value))
+            {
+                _services.Settings.StudyYouTubeEnabled = value;
+                if (!_isActive) MessageText = string.Empty;
+            }
+        }
+    }
+
+    public string StudyTopicsText
+    {
+        get => _studyTopicsText;
+        set
+        {
+            if (SetProperty(ref _studyTopicsText, value ?? string.Empty))
+                _services.Settings.StudyYouTubeTopics = _studyTopicsText;
+        }
+    }
+
+    public IReadOnlyList<string> CurrentFieldSubjects =>
+        StudyCatalog[Math.Clamp(_selectedStudyFieldIndex, 0, StudyCatalog.Length - 1)].Subjects;
+
+    public int SelectedStudyFieldIndex
+    {
+        get => _selectedStudyFieldIndex;
+        set
+        {
+            if (value >= 0 && value < StudyCatalog.Length && SetProperty(ref _selectedStudyFieldIndex, value))
+            {
+                _selectedStudySubjectIndex = -1;
+                OnPropertyChanged(nameof(CurrentFieldSubjects));
+                OnPropertyChanged(nameof(SelectedStudySubjectIndex));
+            }
+        }
+    }
+
+    public int SelectedStudySubjectIndex
+    {
+        get => _selectedStudySubjectIndex;
+        set
+        {
+            if (SetProperty(ref _selectedStudySubjectIndex, value) &&
+                value >= 0 &&
+                value < CurrentFieldSubjects.Count)
+            {
+                AddStudySubject(CurrentFieldSubjects[value]);
+            }
+        }
+    }
+
+    public void AddStudySubject(string subject)
+    {
+        if (string.IsNullOrWhiteSpace(subject)) return;
+        var clean = subject.Trim();
+        var existing = StudyTopicsText
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0)
+            .ToList();
+
+        if (!existing.Any(x => x.Equals(clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            existing.Add(clean);
+            StudyTopicsText = string.Join(", ", existing);
+        }
+    }
 
     public bool PomodoroEnabled
     {
@@ -153,6 +352,7 @@ public sealed class FocusViewModel : ObservableObject
             {
                 _services.Settings.CustomBlockedDomains = _customDomainsText;
                 _services.Focus.RefreshCustomSiteGuard();
+                if (!_isActive) MessageText = string.Empty;
             }
         }
     }
@@ -163,7 +363,10 @@ public sealed class FocusViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _customAppsText, value ?? string.Empty))
+            {
                 _services.Settings.CustomBlockedApps = _customAppsText;
+                if (!_isActive) MessageText = string.Empty;
+            }
         }
     }
 
@@ -315,15 +518,6 @@ public sealed class FocusViewModel : ObservableObject
         if (BlockAdult) cats.Add(Category.Adult);
         if (BlockGambling) cats.Add(Category.Gambling);
 
-        var hasCustom = _services.Settings.GetCustomDomainList().Length > 0 ||
-                        _services.Settings.GetCustomAppList().Length > 0;
-
-        if (cats.Count == 0 && !BlockApps && !hasCustom)
-        {
-            MessageText = "Select a block category, distracting apps, or custom website/app to start.";
-            return;
-        }
-
         IsBusy = true;
         try
         {
@@ -334,12 +528,11 @@ public sealed class FocusViewModel : ObservableObject
                 BlockApps,
                 StrictMode,
                 isPomodoro: _pomodoroEnabled,
-                breakMinutes: _services.Settings.PomodoroBreakMinutes);
+                breakMinutes: _services.Settings.PomodoroBreakMinutes,
+                studyYouTubeOnly: StudyYouTubeOnly);
 
-            if ((cats.Count > 0 || _services.Settings.GetCustomDomainList().Length > 0) && !_services.Focus.HostsBlockingActive)
-            {
-                MessageText = "Focus session active — distracting websites and apps are blocked.";
-            }
+            if (_services.Focus.Current is { } active)
+                MessageText = BuildActiveSessionMessage(active);
         }
         catch (Exception ex)
         {
@@ -353,6 +546,25 @@ public sealed class FocusViewModel : ObservableObject
         }
     }
 
+    private string BuildActiveSessionMessage(Session session)
+    {
+        if (session.IsBreakPhase)
+            return $"Pomodoro break active ({session.PlannedMinutes}m) — blockers paused until focus resumes.";
+
+        var activeItems = new List<string>();
+        if (session.Categories.Contains(Category.Social)) activeItems.Add("Social media");
+        if (session.Categories.Contains(Category.Adult)) activeItems.Add("Safe & 18+ filter");
+        if (session.Categories.Contains(Category.Gambling)) activeItems.Add("Gambling sites");
+        if (session.BlockApps) activeItems.Add("Distracting apps");
+        if (session.StudyYouTubeOnly) activeItems.Add("Study-only YouTube");
+        if (_services.Settings.GetCustomDomainList().Length > 0) activeItems.Add("Custom websites");
+        if (_services.Settings.GetCustomAppList().Length > 0) activeItems.Add("Custom apps");
+
+        return activeItems.Count == 0
+            ? "Focus timer running — no site or app blockers selected."
+            : "Blocking active: " + string.Join(", ", activeItems) + ".";
+    }
+
     public async Task RefreshBlocklistsAsync()
     {
         IsBusy = true;
@@ -360,8 +572,8 @@ public sealed class FocusViewModel : ObservableObject
         try
         {
             MessageText = await _services.Focus.Lists.RefreshAsync()
-                ? "Blocklists updated from StevenBlack hosts."
-                : "Could not download lists; using the built-in and previously saved lists.";
+                ? "Updated Blocklists"
+                : "Could not reach remote host lists; using built-in and cached lists.";
         }
         finally
         {

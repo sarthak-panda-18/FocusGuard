@@ -19,7 +19,8 @@ public sealed record Session(
     bool IsPomodoro = false,
     int PomodoroBreakMinutes = 5,
     int PomodoroWorkMinutes = 25,
-    bool StartedBySchedule = false);
+    bool StartedBySchedule = false,
+    bool StudyYouTubeOnly = false);
 
 /// <summary>Owns focus sessions, custom/category blocks, Pomodoro cycles, daily schedules, and Focus Streaks.</summary>
 public sealed class FocusController
@@ -59,7 +60,8 @@ public sealed class FocusController
         bool strict,
         bool isPomodoro = false,
         int breakMinutes = 5,
-        bool startedBySchedule = false)
+        bool startedBySchedule = false,
+        bool studyYouTubeOnly = false)
     {
         var now = DateTimeOffset.Now;
         var session = new Session(
@@ -73,7 +75,8 @@ public sealed class FocusController
             IsPomodoro: isPomodoro,
             PomodoroBreakMinutes: breakMinutes,
             PomodoroWorkMinutes: minutes,
-            StartedBySchedule: startedBySchedule);
+            StartedBySchedule: startedBySchedule,
+            StudyYouTubeOnly: studyYouTubeOnly);
         await ApplyAsync(session);
         ApplicationData.Current.LocalSettings.Values[SettingKey] =
             JsonSerializer.Serialize(session, FocusGuardJsonContext.Default.Session);
@@ -213,7 +216,8 @@ public sealed class FocusController
                 prev.Strict,
                 isPomodoro: true,
                 breakMinutes: prev.PomodoroBreakMinutes,
-                startedBySchedule: prev.StartedBySchedule);
+                startedBySchedule: prev.StartedBySchedule,
+                studyYouTubeOnly: prev.StudyYouTubeOnly);
             ShowToast("Break over — focus started", $"Next {workMins}m focus session is now active.");
         }
         catch { ClearBlocksOnly(); }
@@ -335,18 +339,20 @@ public sealed class FocusController
         var customDomains = _settings?.GetCustomDomainList() ?? [];
         var customApps = _settings?.GetCustomAppList() ?? [];
 
-        if (s.Categories.Length > 0 || customDomains.Length > 0)
+        if (s.Categories.Length > 0 || customDomains.Length > 0 || s.StudyYouTubeOnly)
         {
             _customSiteGuard.Stop();
+            var isAdmin = HostsBlocker.IsAdministrator();
             var domains = s.Categories.Length > 0
-                ? await Lists.GetDomainsAsync(s.Categories)
+                ? await Lists.GetDomainsAsync(s.Categories, includeCachedLists: isAdmin)
                 : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            var customKeywords = BuildDomainKeywords(customDomains);
+            var seedDomainList = s.Categories.SelectMany(BlocklistService.GetSeedDomains);
+            var customKeywords = BuildDomainKeywords(customDomains.Concat(seedDomainList));
             foreach (var d in customDomains)
                 domains.Add(d);
 
-            if (HostsBlocker.IsAdministrator())
+            if (isAdmin)
             {
                 _hosts.Apply(domains);
                 HostsBlockingActive = true;
@@ -356,7 +362,13 @@ public sealed class FocusController
                 HostsBlockingActive = false;
             }
 
-            _browserGuard.Start(s.Categories, domains, s.Strict, customKeywords);
+            _browserGuard.Start(
+                s.Categories,
+                domains,
+                s.Strict,
+                customKeywords,
+                s.StudyYouTubeOnly,
+                _settings?.GetStudyTopicList());
         }
         else
         {
@@ -364,9 +376,11 @@ public sealed class FocusController
             _customSiteGuard.Stop();
         }
 
-        var blockSocial = s.Categories.Contains(Category.Social);
-        if (blockSocial || s.BlockApps || customApps.Length > 0)
-            _apps.Start(blockSocial, s.BlockApps, customApps);
+        var blockBetting = s.Categories.Contains(Category.Gambling);
+        if (s.BlockApps || blockBetting || customApps.Length > 0)
+            _apps.Start(s.BlockApps, blockBetting, customApps);
+        else
+            _apps.Stop();
 
         Current = s;
     }

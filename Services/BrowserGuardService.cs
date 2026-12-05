@@ -25,7 +25,9 @@ public sealed class BrowserGuardService : IDisposable
             "youjizz", "brazzers", "bangbros", "naughtyamerica", "realitykings", "motherless",
             "beeg", "txxx", "drtuber", "thumbzilla", "cam4", "bongacams", "livejasmin",
             "myfreecams", "camsoda", "rule34", "rule 34", "nhentai", "hanime", "hentai",
-            "e-hentai", "literotica", "fapello", "simpcity", "porn", "xxx"
+            "e-hentai", "literotica", "fapello", "simpcity", "porn", "xxx",
+            "fsiblog", "desipapa", "kamababa", "desisexy", "masahub", "malluporn", "antarvasna", "bhabhi",
+            "indianpornvideos", "hindiporn", "bhabhiporn", "sexvid"
         ],
         [Category.Social] =
         [
@@ -35,21 +37,66 @@ public sealed class BrowserGuardService : IDisposable
         ],
         [Category.Gambling] =
         [
-            "bet365", "stake.com", "draftkings", "fanduel", "1xbet", "betway", "888casino",
-            "pokerstars", "william hill", "betfair", "bovada", "betmgm", "unibet", "roobet", "rollbit"
+            "bet365", "stake", "draftkings", "fanduel", "1xbet", "betway", "888casino",
+            "pokerstars", "william hill", "williamhill", "betfair", "bovada", "betmgm", "unibet",
+            "roobet", "rollbit", "bc.game", "duelbits", "parimatch", "dafabet", "mostbet",
+            "melbet", "10cric", "lotus365", "fairplay", "4rabet", "rajbet", "pin-up",
+            "betwinner", "satbet", "kheloyar", "dream11", "my11circle", "mpl", "jungleerummy",
+            "rummycircle", "pokerbaazi", "adda52", "winzo", "zupee", "indiabet", "mahadev",
+            "reddy anna", "casinodays", "leovegas", "22bet", "linebet", "megapari", "fun88",
+            "daman game", "tiranga game", "91 club", "bdg game", "online betting", "sportsbook",
+            "live casino", "teen patti", "ladbrokes", "paddypower",
+            "sports betting", "casino", "roulette", "blackjack", "satta", "matka", "fantasy cricket"
         ],
     };
+
+    private static readonly string[] YouTubeStudyKeywords =
+    [
+        "lecture", "class", "course", "tutorial", "lesson", "chapter", "module", "unit ",
+        "syllabus", "exam", "revision", "notes", "question paper", "solution", "solved",
+        "explained", "concept", "fundamentals", "introduction to", "roadmap", "bootcamp",
+        "workshop", "seminar", "nptel", "mit ", "stanford", "harvard", "cs50",
+        "khan academy", "freecodecamp", "gate", "upsc", "jee", "neet", "ncert", "cbse",
+        "icse", "engineering", "mathematics", "math", "calculus", "algebra", "geometry",
+        "physics", "chemistry", "biology", "economics", "accounting", "finance", "history",
+        "geography", "programming", "coding", "python", "java", "c++", "c#", "javascript",
+        "typescript", "react", "sql", "dbms", "dsa", "algorithm", "data structure",
+        "operating system", "computer network", "machine learning", "deep learning",
+        "study", "learn", "one shot", "marathon", "part 1", "part 2", "part 3", "day 1", "day 2"
+    ];
+
+    private static readonly string[] YouTubeEntertainmentKeywords =
+    [
+        "#shorts", "shorts - youtube", "youtube music", "prank", "roast", "comedy",
+        "funny", "meme", "trailer", "teaser", "vlog", "reaction", "gossip",
+        "full movie", "movie", "web series", "music video", "lyrical", "official video",
+        "song", "full song", "music", "lofi", "gameplay", "walkthrough", "gaming",
+        "unboxing", "highlights", "ipl ", "bigg boss", "podcast", "celebrity",
+        "reels", "standup", "stand-up",
+        "cartoon", "cartoon network", "cartoonnetwork", "anime", "manga", "ben 10",
+        "tom and jerry", "shinchan", "doraemon", "oggy", "motu patlu", "pogo",
+        "hungama", "disney channel", "nickelodeon",
+        "bgmi", "pubg", "valorant", "free fire", "minecraft", "fortnite", "gta v", "gta 5"
+    ];
 
     private readonly object _gate = new();
     private Timer? _timer;
     private string[] _activeKeywords = [];
     private HashSet<string> _blockedDomains = new(StringComparer.OrdinalIgnoreCase);
     private bool _strict;
+    private bool _studyYouTubeOnly;
+    private string[] _studyTopics = [];
     private int _sweeping;
     private nint _lastSentHwnd;
     private long _lastSentTickMs;
 
-    public void Start(IEnumerable<Category> categories, IEnumerable<string> domains, bool strict, IEnumerable<string>? extraKeywords = null)
+    public void Start(
+        IEnumerable<Category> categories,
+        IEnumerable<string> domains,
+        bool strict,
+        IEnumerable<string>? extraKeywords = null,
+        bool studyYouTubeOnly = false,
+        IEnumerable<string>? extraStudyKeywords = null)
     {
         lock (_gate)
         {
@@ -61,9 +108,14 @@ public sealed class BrowserGuardService : IDisposable
                 .ToArray();
             _blockedDomains = new HashSet<string>(domains, StringComparer.OrdinalIgnoreCase);
             _strict = strict;
+            _studyYouTubeOnly = studyYouTubeOnly;
+            _studyTopics = (extraStudyKeywords ?? [])
+                .Where(k => !string.IsNullOrWhiteSpace(k))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
 
             _timer?.Dispose();
-            if (_activeKeywords.Length > 0 || _blockedDomains.Count > 0)
+            if (_activeKeywords.Length > 0 || _blockedDomains.Count > 0 || _studyYouTubeOnly)
                 _timer = new Timer(_ => Sweep(), null, TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(500));
         }
     }
@@ -76,6 +128,8 @@ public sealed class BrowserGuardService : IDisposable
             _timer = null;
             _activeKeywords = [];
             _blockedDomains.Clear();
+            _studyYouTubeOnly = false;
+            _studyTopics = [];
         }
     }
 
@@ -88,12 +142,16 @@ public sealed class BrowserGuardService : IDisposable
         {
             string[] keywords;
             bool strict;
+            bool studyYouTubeOnly;
+            string[] studyTopics;
             lock (_gate)
             {
-                if (_activeKeywords.Length == 0 && _blockedDomains.Count == 0)
+                if (_activeKeywords.Length == 0 && _blockedDomains.Count == 0 && !_studyYouTubeOnly)
                     return;
                 keywords = _activeKeywords;
                 strict = _strict;
+                studyYouTubeOnly = _studyYouTubeOnly;
+                studyTopics = _studyTopics;
             }
 
             var fg = GetForegroundWindow();
@@ -122,7 +180,7 @@ public sealed class BrowserGuardService : IDisposable
                 if (string.IsNullOrWhiteSpace(title))
                     return true;
 
-                if (MatchesBlockedContent(title, keywords))
+                if (MatchesBlockedContent(title, keywords, studyYouTubeOnly, studyTopics))
                 {
                     if (hwnd == fg)
                     {
@@ -136,7 +194,7 @@ public sealed class BrowserGuardService : IDisposable
                         if (strict)
                         {
                             Thread.Sleep(150);
-                            if (MatchesBlockedContent(ReadWindowTitle(hwnd), keywords))
+                            if (MatchesBlockedContent(ReadWindowTitle(hwnd), keywords, studyYouTubeOnly, studyTopics))
                                 PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
                         }
                     }
@@ -156,7 +214,7 @@ public sealed class BrowserGuardService : IDisposable
         }
     }
 
-    private bool MatchesBlockedContent(string title, string[] keywords)
+    private bool MatchesBlockedContent(string title, string[] keywords, bool studyYouTubeOnly, string[] studyTopics)
     {
         foreach (var kw in keywords)
         {
@@ -171,6 +229,62 @@ public sealed class BrowserGuardService : IDisposable
                 return true;
         }
 
+        if (studyYouTubeOnly && IsBlockedNonStudyYouTube(title, studyTopics))
+            return true;
+
+        return false;
+    }
+
+    private static bool IsBlockedNonStudyYouTube(string title, string[] customStudyTopics)
+    {
+        if (!title.Contains("YouTube", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        foreach (var bad in YouTubeEntertainmentKeywords)
+        {
+            if (title.Contains(bad, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        // Allow bare YouTube landing/subscriptions page briefly so the user can type a search query.
+        var trimmed = title.Trim();
+        if (trimmed.StartsWith("YouTube -", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("YouTube —", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("YouTube", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        foreach (var custom in customStudyTopics)
+        {
+            if (ContainsWholeWord(title, custom))
+                return false;
+        }
+
+        foreach (var good in YouTubeStudyKeywords)
+        {
+            if (ContainsWholeWord(title, good))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool ContainsWholeWord(string title, string phrase)
+    {
+        if (string.IsNullOrWhiteSpace(phrase)) return false;
+        var start = 0;
+        while (start < title.Length)
+        {
+            var idx = title.IndexOf(phrase, start, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return false;
+
+            var leftOk = idx == 0 || !char.IsLetterOrDigit(title[idx - 1]);
+            var rightIdx = idx + phrase.Length;
+            var rightOk = rightIdx >= title.Length || !char.IsLetterOrDigit(title[rightIdx]);
+            if (leftOk && rightOk)
+                return true;
+
+            start = idx + phrase.Length;
+        }
         return false;
     }
 

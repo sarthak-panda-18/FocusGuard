@@ -11,12 +11,13 @@ public partial class App : Application
 {
     private AppServices? _services;
     private TrayIconService? _tray;
-    private DispatcherQueueTimer? _backgroundTimer;
+    private Timer? _backgroundTimer;
     private DispatcherQueue? _uiDispatcher;
     private MainWindow? _window;
     private Views.FloatingWidgetWindow? _floatingWidget;
     private bool _isExiting;
     private int _tickCount;
+    private int _bgTickBusy;
 
     public static App CurrentApp => (App)Current;
     public AppServices Services => _services ?? throw new InvalidOperationException("Services not initialized.");
@@ -26,6 +27,7 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        UnhandledException += (_, e) => e.Handled = true;
     }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
@@ -58,10 +60,14 @@ public partial class App : Application
         if (_services.Settings.ShowFloatingWidget)
             SetFloatingWidgetVisible(true);
 
-        _backgroundTimer = _uiDispatcher.CreateTimer();
-        _backgroundTimer.Interval = TimeSpan.FromSeconds(1);
-        _backgroundTimer.Tick += (_, _) => OnBackgroundTick();
-        _backgroundTimer.Start();
+        if (!isStartupTask && !_services.Settings.HasInitializedStartup)
+        {
+            _services.Settings.HasInitializedStartup = true;
+            try { await _services.Startup.SetEnabledAsync(true); } catch { }
+        }
+
+        // Threading timer keeps screen-time & Focus tracking active 100% independently of UI window state.
+        _backgroundTimer = new Timer(_ => OnBackgroundTick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
 
         // When Windows launches FocusGuard via uap5:StartupTask, stay in the tray silently.
         if (!isStartupTask)
@@ -108,10 +114,17 @@ public partial class App : Application
                     _window.Hide(enableEfficiencyMode: false);
                 }
             };
+            _window.Closed += (_, _) => _window = null;
+        }
+        else
+        {
+            Services.Tracker.Flush();
         }
 
         _window.Show(disableEfficiencyMode: true);
         _window.Activate();
+        _window.EnsureMaximized();
+        _uiDispatcher?.TryEnqueue(() => _window?.EnsureMaximized());
     }
 
     public bool IsFloatingWidgetOpen => _floatingWidget is not null;
@@ -143,7 +156,8 @@ public partial class App : Application
         if (_isExiting) return;
         _isExiting = true;
 
-        _backgroundTimer?.Stop();
+        _backgroundTimer?.Dispose();
+        _backgroundTimer = null;
         _services?.Tracker.Flush();
         _tray?.Dispose();
         _services?.Dispose();
@@ -154,15 +168,24 @@ public partial class App : Application
 
     private void OnBackgroundTick()
     {
-        if (_services is null) return;
-        _services.Tracker.Tick();
-        _services.Focus.Tick();
-        _services.Breaks.Tick(
-            _services.Tracker.IsCounting,
-            _services.Tracker.CurrentIdleSeconds,
-            _services.Focus.IsActive && _services.Focus.Current?.IsBreakPhase == true);
+        if (_services is null || _isExiting) return;
+        if (Interlocked.Exchange(ref _bgTickBusy, 1) == 1) return;
 
-        if (++_tickCount % 5 == 0)
-            _tray?.UpdateStatus();
+        try
+        {
+            _services.Tracker.Tick();
+            _services.Focus.Tick();
+            _services.Breaks.Tick(
+                _services.Tracker.IsCounting,
+                _services.Tracker.CurrentIdleSeconds,
+                _services.Focus.IsActive && _services.Focus.Current?.IsBreakPhase == true);
+
+            if (++_tickCount % 5 == 0)
+                _uiDispatcher?.TryEnqueue(() => _tray?.UpdateStatus());
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _bgTickBusy, 0);
+        }
     }
 }

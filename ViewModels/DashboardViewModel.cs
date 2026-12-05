@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using FocusGuard.Models;
 using FocusGuard.Services;
@@ -5,9 +6,14 @@ using LiveChartsCore;
 using LiveChartsCore.Kernel.Sketches;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
+using LiveChartsCore.SkiaSharpView.Painting.ImageFilters;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using SkiaSharp;
+using Windows.Storage;
 
 namespace FocusGuard.ViewModels;
 
@@ -58,6 +64,7 @@ public sealed class TopSiteItem : ObservableObject
     private string _durationText = string.Empty;
     private double _progressPercent;
     private bool _isBlocked;
+    private ImageSource? _iconSource;
 
     public required string Domain { get; init; }
 
@@ -89,6 +96,17 @@ public sealed class TopSiteItem : ObservableObject
         }
     }
 
+    public ImageSource? IconSource
+    {
+        get => _iconSource;
+        set
+        {
+            if (SetProperty(ref _iconSource, value))
+                OnPropertyChanged(nameof(FallbackIconVisibility));
+        }
+    }
+
+    public Visibility FallbackIconVisibility => _iconSource is null ? Visibility.Visible : Visibility.Collapsed;
     public string BlockButtonText => _isBlocked ? "✓ Blocked" : "Block";
 }
 
@@ -130,8 +148,8 @@ public sealed class HourlySlotItem : ObservableObject
 
 public sealed class StreakDayItem : ObservableObject
 {
-    private SolidColorBrush _tileBrush = new(Windows.UI.Color.FromArgb(255, 46, 41, 56));
-    private SolidColorBrush _borderBrush = new(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+    private SolidColorBrush _tileBrush = new(Colors.Transparent);
+    private SolidColorBrush _borderBrush = new(Colors.Transparent);
     private Microsoft.UI.Xaml.Thickness _borderThickness = new(0);
     private string _toolTipText = string.Empty;
 
@@ -166,17 +184,28 @@ public sealed class DashboardViewModel : ObservableObject
 {
     private static readonly Dictionary<AppCategory, SKColor> CategoryColors = new()
     {
-        [AppCategory.Productivity]  = new SKColor(245, 158, 11),
-        [AppCategory.Development]   = new SKColor(59, 130, 246),
-        [AppCategory.Browsers]      = new SKColor(20, 184, 166),
-        [AppCategory.Social]        = new SKColor(236, 107, 145),
-        [AppCategory.Entertainment] = new SKColor(232, 186, 158),
-        [AppCategory.Games]         = new SKColor(16, 185, 129),
-        [AppCategory.Other]         = new SKColor(148, 163, 184),
+        [AppCategory.Productivity]  = new SKColor(255, 138, 31),
+        [AppCategory.Development]   = new SKColor(52, 211, 153),
+        [AppCategory.Browsers]      = new SKColor(251, 191, 36),
+        [AppCategory.Social]        = new SKColor(239, 68, 68),
+        [AppCategory.Entertainment] = new SKColor(251, 146, 60),
+        [AppCategory.Games]         = new SKColor(22, 163, 74),
+        [AppCategory.Other]         = new SKColor(168, 151, 139),
     };
 
+    private static readonly HttpClient FaviconHttp = CreateFaviconClient();
+    private static readonly ConcurrentDictionary<string, byte> PendingFavicons = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly AppServices _services;
+    private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
     private readonly Dictionary<string, ImageSource?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static HttpClient CreateFaviconClient()
+    {
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("FocusGuard/1.1");
+        return c;
+    }
 
     private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Now);
     private string _selectedDayTitle = "Today's screen time";
@@ -289,7 +318,22 @@ public sealed class DashboardViewModel : ObservableObject
     public string WellnessStatusText
     {
         get => _wellnessStatusText;
-        private set => SetProperty(ref _wellnessStatusText, value);
+        private set
+        {
+            if (SetProperty(ref _wellnessStatusText, value))
+                OnPropertyChanged(nameof(WellnessForegroundBrush));
+        }
+    }
+
+    public Brush WellnessForegroundBrush
+    {
+        get
+        {
+            var isDark = _services.Theme.IsDark;
+            if (!_services.Settings.EyeBreakEnabled)
+                return ResolveThemeBrush("SecondaryTextBrush", isDark);
+            return ResolveThemeBrush("WarningBrush", isDark);
+        }
     }
 
     public bool HasSites
@@ -470,22 +514,13 @@ public sealed class DashboardViewModel : ObservableObject
                 : "Earn 1 freeze per 7-day streak";
 
         var isDark = _services.Theme.IsDark;
-        var emptyBrush = new SolidColorBrush(isDark
-            ? Windows.UI.Color.FromArgb(255, 46, 41, 56)
-            : Windows.UI.Color.FromArgb(255, 242, 231, 225));
-        var frozenBrush = new SolidColorBrush(isDark
-            ? Windows.UI.Color.FromArgb(255, 110, 175, 220)
-            : Windows.UI.Color.FromArgb(255, 165, 212, 245));
-        var oneSessionBrush = new SolidColorBrush(isDark
-            ? Windows.UI.Color.FromArgb(255, 232, 186, 158)
-            : Windows.UI.Color.FromArgb(255, 245, 199, 173));
-        var multiSessionBrush = new SolidColorBrush(isDark
-            ? Windows.UI.Color.FromArgb(255, 236, 107, 145)
-            : Windows.UI.Color.FromArgb(255, 219, 75, 120));
-        var todayRing = new SolidColorBrush(isDark
-            ? Windows.UI.Color.FromArgb(255, 246, 231, 204)
-            : Windows.UI.Color.FromArgb(255, 30, 20, 24));
-        var noBorder = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0));
+        var emptyBrush = AsSolidBrush(ResolveThemeColor("BarTrackBrush", isDark));
+        var frozenBrush = AsSolidBrush(ResolveThemeColor("WarningBrush", isDark));
+        var accentColor = ResolveThemeColor("AccentSolidBrush", isDark);
+        var oneSessionBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(165, accentColor.R, accentColor.G, accentColor.B));
+        var multiSessionBrush = AsSolidBrush(ResolveThemeColor("SuccessBrush", isDark));
+        var todayRing = AsSolidBrush(ResolveThemeColor("PrimaryTextBrush", isDark));
+        var noBorder = new SolidColorBrush(Colors.Transparent);
 
         var sameGrid = StreakDays.Count == stats.RecentDays.Count &&
                        Enumerable.Range(0, stats.RecentDays.Count).All(i => StreakDays[i].Date == stats.RecentDays[i].Date);
@@ -539,11 +574,9 @@ public sealed class DashboardViewModel : ObservableObject
                 ? "Yesterday's screen time"
                 : _selectedDate.ToString("ddd, MMM d");
 
-        TrackingBadgeText = _services.Tracker.IsPaused
-            ? "Tracking paused"
-            : _services.Tracker.IsLocked
-                ? "Session locked"
-                : "Tracking active";
+        TrackingBadgeText = _services.Tracker.IsLocked
+            ? "Session locked"
+            : "Tracking active";
 
         var dailyApps = _services.Tracker.GetDailyUsage(_selectedDate);
         var selectedTotal = dailyApps.Sum(x => x.Seconds);
@@ -560,6 +593,7 @@ public sealed class DashboardViewModel : ObservableObject
         FocusRatioText = BuildFocusRatioFromApps(dailyApps, selectedTotal);
         UnlocksCountText = _services.Tracker.GetDailyUnlocks(_selectedDate).ToString();
         WellnessStatusText = _services.Breaks.EyeBreakStatusText;
+        OnPropertyChanged(nameof(WellnessForegroundBrush));
 
         RefreshTopApps(dailyApps);
         RefreshTopSites();
@@ -606,6 +640,8 @@ public sealed class DashboardViewModel : ObservableObject
                 item.DurationText = ScreenTimeDatabase.FormatDuration(s.Seconds);
                 item.ProgressPercent = Math.Clamp(s.Seconds * 100.0 / maxSecs, 2, 100);
                 item.IsBlocked = blocked.Contains(s.Domain);
+                if (item.IconSource is null)
+                    EnsureSiteIcon(item);
             }
             return;
         }
@@ -613,14 +649,16 @@ public sealed class DashboardViewModel : ObservableObject
         TopSites.Clear();
         foreach (var s in sites)
         {
-            TopSites.Add(new TopSiteItem
+            var item = new TopSiteItem
             {
                 Domain = s.Domain,
                 CategoryText = s.Category.ToString(),
                 DurationText = ScreenTimeDatabase.FormatDuration(s.Seconds),
                 ProgressPercent = Math.Clamp(s.Seconds * 100.0 / maxSecs, 2, 100),
                 IsBlocked = blocked.Contains(s.Domain)
-            });
+            };
+            EnsureSiteIcon(item);
+            TopSites.Add(item);
         }
     }
 
@@ -679,24 +717,55 @@ public sealed class DashboardViewModel : ObservableObject
         var totals = _services.Tracker.GetDailyTotals(weekStart, today);
         var isDark = _services.Theme.IsDark;
 
-        var labelColor = isDark ? new SKColor(184, 174, 180) : new SKColor(117, 102, 109);
-        var gridColor = isDark ? new SKColor(47, 43, 56) : new SKColor(239, 229, 223);
-        var barStart = isDark ? new SKColor(246, 231, 204) : new SKColor(255, 242, 218);
-        var barMid = isDark ? new SKColor(232, 186, 158) : new SKColor(245, 199, 173);
-        var barEnd = isDark ? new SKColor(236, 107, 145) : new SKColor(242, 121, 157);
-        var dimBar = isDark ? new SKColor(68, 60, 74) : new SKColor(229, 214, 207);
+        var labelColor = ResolveSkColor("SecondaryTextBrush", isDark);
+        var gridColor = ResolveSkColor("CardBorderSolidBrush", isDark);
+        var defaultBarColor = ResolveSkColor("WeeklyBarDefaultBrush", isDark);
+        var selectedStart = ResolveSkColor("WeeklyBarSelectedStartBrush", isDark);
+        var selectedEnd = ResolveSkColor("WeeklyBarSelectedEndBrush", isDark);
+        var selectedGlow = ResolveSkColor("WeeklyBarSelectedGlowBrush", isDark);
+        var areaStroke = ResolveSkColor("WeeklyAreaStrokeBrush", isDark);
+        var areaTop = ResolveSkColor("WeeklyAreaFillTopBrush", isDark);
+        var areaBottom = ResolveSkColor("WeeklyAreaFillBottomBrush", isDark);
 
         var labels = totals.Select(t => t.Date == today ? "Today" : t.Date.ToString("ddd")).ToArray();
         var values = totals.Select(t => Math.Round(t.TotalSeconds / 60.0, 1)).ToArray();
 
-        // Highlight the selected day bar with the 3-stop gradient accent, and soften unselected days.
-        var series = new ColumnSeries<double>
+        // Orange area-style gradient curve fading cleanly to transparent behind the 7-day bars.
+        var areaSeries = new LineSeries<double>
+        {
+            Values = values,
+            GeometrySize = 0,
+            LineSmoothness = 0.45,
+            Stroke = new SolidColorPaint(areaStroke, 2),
+            Fill = new LinearGradientPaint([areaTop, areaBottom], new SKPoint(0.5f, 0), new SKPoint(0.5f, 1)),
+            IsHoverable = false,
+            ZIndex = 0
+        };
+
+        // Soft emerald glow behind the currently selected day bar.
+        var glowValues = totals.Select(t => t.Date == _selectedDate ? Math.Round(t.TotalSeconds / 60.0, 1) : 0.0).ToArray();
+        var glowSeries = new ColumnSeries<double>
+        {
+            Values = glowValues,
+            Rx = 10,
+            Ry = 10,
+            MaxBarWidth = 42,
+            IgnoresBarPosition = true,
+            IsHoverable = false,
+            ZIndex = 1,
+            Fill = new SolidColorPaint(selectedGlow) { ImageFilter = new Blur(6, 6) }
+        };
+
+        // Bars: dark brown in Dark / orange in Light; selected bar gets green gradient (#34D399 -> #16A34A).
+        var columnSeries = new ColumnSeries<double>
         {
             Values = values,
             Rx = 8,
             Ry = 8,
-            MaxBarWidth = 36,
-            Fill = new LinearGradientPaint([barStart, barMid, barEnd], new SKPoint(0.5f, 0), new SKPoint(0.5f, 1), [0f, 0.52f, 1f]),
+            MaxBarWidth = 34,
+            IgnoresBarPosition = true,
+            ZIndex = 2,
+            Fill = new SolidColorPaint(defaultBarColor),
             YToolTipLabelFormatter = point =>
             {
                 var secs = (int)Math.Round(point.Coordinate.PrimaryValue * 60);
@@ -704,16 +773,16 @@ public sealed class DashboardViewModel : ObservableObject
             }
         };
 
-        series.PointMeasured += point =>
+        columnSeries.PointMeasured += point =>
         {
             if (point.Visual is null) return;
             var pointDate = weekStart.AddDays(point.Index);
             point.Visual.Fill = pointDate == _selectedDate
-                ? new LinearGradientPaint([barStart, barMid, barEnd], new SKPoint(0.5f, 0), new SKPoint(0.5f, 1), [0f, 0.52f, 1f])
-                : new SolidColorPaint(dimBar);
+                ? new LinearGradientPaint([selectedStart, selectedEnd], new SKPoint(0.5f, 0), new SKPoint(0.5f, 1))
+                : new SolidColorPaint(defaultBarColor);
         };
 
-        WeeklySeries = [series];
+        WeeklySeries = [areaSeries, glowSeries, columnSeries];
 
         WeeklyXAxes =
         [
@@ -820,6 +889,37 @@ public sealed class DashboardViewModel : ObservableObject
         CategorySeries = pieList.ToArray();
     }
 
+    private static Brush ResolveThemeBrush(string key, bool isDark)
+    {
+        if (Application.Current.Resources.ThemeDictionaries.TryGetValue(isDark ? "Dark" : "Light", out var dictObj) &&
+            dictObj is ResourceDictionary dict &&
+            dict.TryGetValue(key, out var val) &&
+            val is Brush brush)
+        {
+            return brush;
+        }
+        return new SolidColorBrush(Colors.Transparent);
+    }
+
+    private static Windows.UI.Color ResolveThemeColor(string key, bool isDark)
+    {
+        var brush = ResolveThemeBrush(key, isDark);
+        return brush switch
+        {
+            SolidColorBrush scb => scb.Color,
+            LinearGradientBrush lgb when lgb.GradientStops.Count > 0 => lgb.GradientStops[0].Color,
+            _ => Colors.Transparent
+        };
+    }
+
+    private static SolidColorBrush AsSolidBrush(Windows.UI.Color c) => new(c);
+
+    private static SKColor ResolveSkColor(string key, bool isDark)
+    {
+        var c = ResolveThemeColor(key, isDark);
+        return new SKColor(c.R, c.G, c.B, c.A);
+    }
+
     private void RefreshHourlyStrip()
     {
         var hours = _services.Tracker.GetHourlyUsage(_selectedDate);
@@ -833,10 +933,27 @@ public sealed class DashboardViewModel : ObservableObject
                 HourlySlots.Add(new HourlySlotItem
                 {
                     Hour = h,
-                    AxisLabel = h switch { 0 => "12a", 6 => "6a", 12 => "12p", 18 => "6p", _ => string.Empty }
+                    AxisLabel = h switch
+                    {
+                        0 => "12am",
+                        4 => "4am",
+                        8 => "8am",
+                        12 => "12pm",
+                        16 => "4pm",
+                        20 => "8pm",
+                        _ => string.Empty
+                    }
                 });
             }
         }
+
+        static string FormatHour12(int hour) => hour switch
+        {
+            0 => "12 AM",
+            < 12 => $"{hour} AM",
+            12 => "12 PM",
+            _ => $"{hour - 12} PM"
+        };
 
         var maxHour = 0;
         var maxHourSecs = 0;
@@ -851,18 +968,11 @@ public sealed class DashboardViewModel : ObservableObject
             var slot = HourlySlots[h];
             slot.BarHeight = secs <= 0 ? 4.0 : Math.Clamp(6.0 + (secs / (double)maxSec) * 58.0, 6.0, 64.0);
             slot.BarOpacity = secs <= 0 ? 0.22 : Math.Clamp(0.45 + (secs / (double)maxSec) * 0.55, 0.45, 1.0);
-            slot.ToolTipText = $"{h:00}:00–{h:00}:59  •  {ScreenTimeDatabase.FormatDuration(secs)}";
+            slot.ToolTipText = $"{FormatHour12(h)} – {FormatHour12((h + 1) % 24)}  •  {ScreenTimeDatabase.FormatDuration(secs)}";
         }
 
         if (maxHourSecs > 0)
         {
-            static string FormatHour12(int hour) => hour switch
-            {
-                0 => "12 AM",
-                < 12 => $"{hour} AM",
-                12 => "12 PM",
-                _ => $"{hour - 12} PM"
-            };
             PeakHourTitle = $"Peak window: {FormatHour12(maxHour)} – {FormatHour12((maxHour + 1) % 24)}";
             PeakHourDetail = $"{ScreenTimeDatabase.FormatDuration(maxHourSecs)} active • Click to protect this window with Focus Mode.";
         }
@@ -871,6 +981,60 @@ public sealed class DashboardViewModel : ObservableObject
             PeakHourTitle = "No peak window recorded yet";
             PeakHourDetail = "Start working and FocusGuard will identify your busiest productivity hours.";
         }
+    }
+
+    private void EnsureSiteIcon(TopSiteItem item)
+    {
+        var domain = item.Domain.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(domain)) return;
+
+        var cacheDir = Path.Combine(ApplicationData.Current.LocalFolder.Path, "favicons");
+        var safeFile = string.Concat(domain.Select(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' ? ch : '_')) + ".png";
+        var cachePath = Path.Combine(cacheDir, safeFile);
+
+        if (File.Exists(cachePath))
+        {
+            item.IconSource = LoadIcon(cachePath);
+            return;
+        }
+
+        if (!PendingFavicons.TryAdd(domain, 1))
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                Directory.CreateDirectory(cacheDir);
+                var urls = new[]
+                {
+                    $"https://www.google.com/s2/favicons?domain_url=https://{Uri.EscapeDataString(domain)}&sz=64",
+                    $"https://icon.horse/icon/{Uri.EscapeDataString(domain)}"
+                };
+
+                byte[]? iconBytes = null;
+                foreach (var url in urls)
+                {
+                    try
+                    {
+                        var bytes = await FaviconHttp.GetByteArrayAsync(url);
+                        if (bytes.Length > 80)
+                        {
+                            iconBytes = bytes;
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+
+                if (iconBytes is not null)
+                {
+                    await File.WriteAllBytesAsync(cachePath, iconBytes);
+                    _dispatcher?.TryEnqueue(() => item.IconSource = LoadIcon(cachePath));
+                }
+            }
+            catch { }
+        });
     }
 
     private ImageSource? LoadIcon(string iconPath)

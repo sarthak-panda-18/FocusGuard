@@ -5,7 +5,7 @@ namespace FocusGuard.Services;
 /// <summary>Persists user preferences in MSIX ApplicationData.Current.LocalSettings.</summary>
 public sealed class AppSettings
 {
-    private const string IdleTimeoutKey = "Settings.IdleTimeoutSeconds";
+    private const string IdleTimeoutKey = "Settings.IdleTimeoutSecondsV2";
     private const string RetentionDaysKey = "Settings.RetentionDays";
     private const string MinimizeToTrayKey = "Settings.MinimizeToTrayOnClose";
     private const string ThemeModeKey = "Settings.ThemeMode";
@@ -25,6 +25,15 @@ public sealed class AppSettings
     private const string HydrationBreakIntervalKey = "Wellness.HydrationBreakIntervalMinutes";
     private const string DailyFocusGoalKey = "Dashboard.DailyFocusGoalMinutes";
     private const string ShowFloatingWidgetKey = "Widget.ShowFloatingWidget";
+    private const string StudyYouTubeEnabledKey = "Focus.StudyYouTubeEnabled";
+    private const string StudyYouTubeTopicsKey = "Focus.StudyYouTubeTopics";
+    private const string BlockSocialKey = "Focus.BlockSocial";
+    private const string BlockAdultKey = "Focus.BlockAdult";
+    private const string BlockGamblingKey = "Focus.BlockGambling";
+    private const string BlockAppsKey = "Focus.BlockApps";
+    private const string StrictModeKey = "Focus.StrictMode";
+    private const string SelectedMinutesKey = "Focus.SelectedMinutes";
+    private const string HasInitializedStartupKey = "Settings.HasInitializedStartup";
 
     private static ApplicationDataContainer Values => ApplicationData.Current.LocalSettings;
 
@@ -38,8 +47,8 @@ public sealed class AppSettings
 
     public int IdleTimeoutSeconds
     {
-        get => GetInt(IdleTimeoutKey, 300, 30, 3600);
-        set => Values.Values[IdleTimeoutKey] = Math.Clamp(value, 30, 3600);
+        get => GetInt(IdleTimeoutKey, 0, 0, 3600);
+        set => Values.Values[IdleTimeoutKey] = value <= 0 ? 0 : Math.Clamp(value, 30, 3600);
     }
 
     public int RetentionDays
@@ -148,6 +157,70 @@ public sealed class AppSettings
     {
         get => GetBool(ShowFloatingWidgetKey, false);
         set => Values.Values[ShowFloatingWidgetKey] = value;
+    }
+
+    public bool StudyYouTubeEnabled
+    {
+        get => GetBool(StudyYouTubeEnabledKey, false);
+        set => Values.Values[StudyYouTubeEnabledKey] = value;
+    }
+
+    public string StudyYouTubeTopics
+    {
+        get => GetString(StudyYouTubeTopicsKey);
+        set => Values.Values[StudyYouTubeTopicsKey] = value ?? string.Empty;
+    }
+
+    public bool BlockSocialEnabled
+    {
+        get => GetBool(BlockSocialKey, true);
+        set => Values.Values[BlockSocialKey] = value;
+    }
+
+    public bool BlockAdultEnabled
+    {
+        get => GetBool(BlockAdultKey, true);
+        set => Values.Values[BlockAdultKey] = value;
+    }
+
+    public bool BlockGamblingEnabled
+    {
+        get => GetBool(BlockGamblingKey, true);
+        set => Values.Values[BlockGamblingKey] = value;
+    }
+
+    public bool BlockAppsEnabled
+    {
+        get => GetBool(BlockAppsKey, true);
+        set => Values.Values[BlockAppsKey] = value;
+    }
+
+    public bool StrictModeEnabled
+    {
+        get => GetBool(StrictModeKey, false);
+        set => Values.Values[StrictModeKey] = value;
+    }
+
+    public int SelectedFocusMinutes
+    {
+        get => GetInt(SelectedMinutesKey, 45, 1, 100_000);
+        set => Values.Values[SelectedMinutesKey] = Math.Clamp(value, 1, 100_000);
+    }
+
+    public bool HasInitializedStartup
+    {
+        get => GetBool(HasInitializedStartupKey, false);
+        set => Values.Values[HasInitializedStartupKey] = value;
+    }
+
+    public string[] GetStudyTopicList()
+    {
+        return StudyYouTubeTopics
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim().ToLowerInvariant())
+            .Where(s => s.Length >= 2)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     public string[] GetCustomDomainList()

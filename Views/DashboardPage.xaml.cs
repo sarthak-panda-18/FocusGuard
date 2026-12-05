@@ -14,32 +14,12 @@ public sealed partial class DashboardPage : Page
 {
     private AppServices? _services;
     private DispatcherQueueTimer? _refreshTimer;
-    private bool _motionWired;
 
     public DashboardViewModel ViewModel { get; private set; } = null!;
 
     public DashboardPage()
     {
         InitializeComponent();
-        Loaded += OnPageLoaded;
-    }
-
-    private void OnPageLoaded(object sender, RoutedEventArgs e)
-    {
-        UIElement[] cards =
-        [
-            HeroCard, KpiAppsCard, KpiStreakCard, KpiFocusCard, KpiUnlocksCard,
-            InsightCard, WeeklyCard, StreakCard, TopAppsCard, TopSitesCard, CategoryCard, HourlyCard
-        ];
-        UiMotion.AnimateEntrance(cards, staggerMs: 42);
-
-        if (_motionWired) return;
-        _motionWired = true;
-        foreach (var card in cards)
-        {
-            if (card is FrameworkElement fe)
-                UiMotion.AttachInteractiveHover(fe, hoverScale: 1.012f, hoverLiftY: -2.0f);
-        }
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

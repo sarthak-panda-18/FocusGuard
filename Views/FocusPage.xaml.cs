@@ -13,55 +13,12 @@ public sealed partial class FocusPage : Page
 {
     private AppServices? _services;
     private DispatcherQueueTimer? _timer;
-    private bool _motionWired;
-    private bool _haloPulsing;
 
     public FocusViewModel ViewModel { get; private set; } = null!;
 
     public FocusPage()
     {
         InitializeComponent();
-        Loaded += OnPageLoaded;
-    }
-
-    private void OnPageLoaded(object sender, RoutedEventArgs e)
-    {
-        UIElement[] cards =
-        [
-            ReactorCard, StreakPillCard, DurationCard,
-            BlockCategoriesCard, StrictModeCard, CustomBlocksCard, ScheduleCard
-        ];
-        UiMotion.AnimateEntrance(cards, staggerMs: 45);
-        SyncFocusHalo();
-
-        if (_motionWired) return;
-        _motionWired = true;
-
-        foreach (var el in new FrameworkElement[]
-                 {
-                     ReactorCard, StreakPillCard, DurationCard, BlockCategoriesCard,
-                     StrictModeCard, CustomBlocksCard, ScheduleCard,
-                     PrimaryFocusButton, CardSocial, CardAdult, CardGambling, CardApps
-                 })
-        {
-            UiMotion.AttachInteractiveHover(el, hoverScale: 1.012f, hoverLiftY: -2.0f);
-        }
-    }
-
-    private void SyncFocusHalo()
-    {
-        if (_services?.Focus.IsActive == true)
-        {
-            if (!_haloPulsing)
-            {
-                _haloPulsing = true;
-                UiMotion.StartPulse(FocusOuterHalo, 0.96f, 1.07f, 1800);
-            }
-        }
-        else
-        {
-            _haloPulsing = false;
-        }
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -93,11 +50,7 @@ public sealed partial class FocusPage : Page
         _timer?.Stop();
     }
 
-    private void OnFocusStateChanged() => DispatcherQueue.TryEnqueue(() =>
-    {
-        ViewModel.RefreshState();
-        SyncFocusHalo();
-    });
+    private void OnFocusStateChanged() => DispatcherQueue.TryEnqueue(() => ViewModel.RefreshState());
 
     private void OnFocusSessionCompleted(int _)
     {
