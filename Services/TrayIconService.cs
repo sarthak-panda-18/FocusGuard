@@ -12,9 +12,11 @@ public sealed class TrayIconService : IDisposable
 {
     private readonly TaskbarIcon _trayIcon;
     private readonly MenuFlyoutItem _pauseItem;
+    private readonly MenuFlyoutItem _widgetItem;
     private readonly ScreenTimeTracker _tracker;
     private readonly FocusController _focus;
     private readonly Action _openWindow;
+    private readonly Action _toggleWidget;
     private readonly Action _exitApp;
     private System.Drawing.Icon? _icon;
     private bool _disposed;
@@ -23,17 +25,25 @@ public sealed class TrayIconService : IDisposable
         ScreenTimeTracker tracker,
         FocusController focus,
         Action openWindow,
+        Action toggleWidget,
         Action exitApp)
     {
         _tracker = tracker;
         _focus = focus;
         _openWindow = openWindow;
+        _toggleWidget = toggleWidget;
         _exitApp = exitApp;
 
         var openItem = new MenuFlyoutItem
         {
-            Text = "Open FocusGuard",
+            Text = "Open Focus-Guard",
             Command = new RelayCommand(_openWindow),
+        };
+
+        _widgetItem = new MenuFlyoutItem
+        {
+            Text = "Toggle floating widget",
+            Command = new RelayCommand(_toggleWidget),
         };
 
         _pauseItem = new MenuFlyoutItem
@@ -50,6 +60,7 @@ public sealed class TrayIconService : IDisposable
 
         var flyout = new MenuFlyout();
         flyout.Items.Add(openItem);
+        flyout.Items.Add(_widgetItem);
         flyout.Items.Add(_pauseItem);
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(exitItem);

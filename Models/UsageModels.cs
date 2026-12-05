@@ -22,6 +22,11 @@ public sealed record DailyTotal(DateOnly Date, int TotalSeconds);
 
 public sealed record CategoryTotal(AppCategory Category, int TotalSeconds);
 
+public sealed record SiteUsageRecord(
+    string Domain,
+    AppCategory Category,
+    int Seconds);
+
 public sealed record AppMetadataUpdate(
     string ProcessName,
     string FriendlyName,

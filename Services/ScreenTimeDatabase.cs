@@ -98,9 +98,56 @@ public sealed class ScreenTimeDatabase
                 );
 
                 CREATE INDEX IF NOT EXISTS ix_focus_sessions_date ON focus_sessions (completed_date);
+
+                CREATE TABLE IF NOT EXISTS site_usage (
+                    usage_date TEXT NOT NULL,
+                    domain TEXT NOT NULL COLLATE NOCASE,
+                    category TEXT NOT NULL DEFAULT 'Browsers',
+                    seconds INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (usage_date, domain)
+                );
+
+                CREATE INDEX IF NOT EXISTS ix_site_usage_date ON site_usage (usage_date);
+
+                CREATE TABLE IF NOT EXISTS daily_metrics (
+                    usage_date TEXT PRIMARY KEY,
+                    unlocks INTEGER NOT NULL DEFAULT 0
+                );
                 """;
             cmd.ExecuteNonQuery();
+            RefreshBuiltInOtherCategories(conn);
         }
+    }
+
+    private static void RefreshBuiltInOtherCategories(SqliteConnection conn)
+    {
+        var updates = new List<(string Proc, AppCategory Category)>();
+        using (var selectCmd = conn.CreateCommand())
+        {
+            selectCmd.CommandText = "SELECT process_name FROM apps WHERE category_overridden = 0 AND category = 'Other';";
+            using var reader = selectCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var proc = reader.GetString(0);
+                var inferred = BuiltInCategoryMapper.InferCategory(proc);
+                if (inferred != AppCategory.Other)
+                    updates.Add((proc, inferred));
+            }
+        }
+
+        if (updates.Count == 0) return;
+
+        using var tx = conn.BeginTransaction();
+        foreach (var (proc, cat) in updates)
+        {
+            using var updateCmd = conn.CreateCommand();
+            updateCmd.Transaction = tx;
+            updateCmd.CommandText = "UPDATE apps SET category = @cat WHERE process_name = @proc AND category_overridden = 0;";
+            updateCmd.Parameters.AddWithValue("@cat", cat.ToString());
+            updateCmd.Parameters.AddWithValue("@proc", proc);
+            updateCmd.ExecuteNonQuery();
+        }
+        tx.Commit();
     }
 
     /// <summary>Migrates any pre-SQLite usage-yyyy-MM-dd.json files from LocalFolder once.</summary>
@@ -152,9 +199,10 @@ public sealed class ScreenTimeDatabase
         DateOnly date,
         IReadOnlyDictionary<string, int> appDeltas,
         IReadOnlyDictionary<int, int> hourlyDeltas,
-        IEnumerable<AppMetadataUpdate> metadataUpdates)
+        IEnumerable<AppMetadataUpdate> metadataUpdates,
+        IReadOnlyDictionary<string, (AppCategory Category, int Seconds)>? siteDeltas = null)
     {
-        if (appDeltas.Count == 0 && hourlyDeltas.Count == 0)
+        if (appDeltas.Count == 0 && hourlyDeltas.Count == 0 && (siteDeltas is null || siteDeltas.Count == 0))
             return;
 
         var dateKey = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -177,6 +225,15 @@ public sealed class ScreenTimeDatabase
             {
                 if (delta > 0 && hour is >= 0 and <= 23)
                     AddHourlySecondsInternal(conn, tx, dateKey, hour, delta);
+            }
+
+            if (siteDeltas is not null)
+            {
+                foreach (var (domain, info) in siteDeltas)
+                {
+                    if (info.Seconds > 0)
+                        AddSiteSecondsInternal(conn, tx, dateKey, domain, info.Category, info.Seconds);
+                }
             }
 
             tx.Commit();
@@ -216,6 +273,8 @@ public sealed class ScreenTimeDatabase
                     DELETE FROM daily_usage WHERE usage_date < @cutoff;
                     DELETE FROM hourly_usage WHERE usage_date < @cutoff;
                     DELETE FROM limit_lockouts WHERE usage_date < @cutoff;
+                    DELETE FROM site_usage WHERE usage_date < @cutoff;
+                    DELETE FROM daily_metrics WHERE usage_date < @cutoff;
                     """;
                 cmd.Parameters.AddWithValue("@cutoff", cutoff);
                 cmd.ExecuteNonQuery();
@@ -646,10 +705,72 @@ public sealed class ScreenTimeDatabase
                     DELETE FROM hourly_usage;
                     DELETE FROM focus_sessions;
                     DELETE FROM limit_lockouts;
+                    DELETE FROM site_usage;
+                    DELETE FROM daily_metrics;
                     """;
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
+        }
+    }
+
+    public List<SiteUsageRecord> GetSiteUsage(DateOnly date)
+    {
+        var dateKey = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var list = new List<SiteUsageRecord>();
+
+        lock (_gate)
+        {
+            using var conn = OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT domain, category, seconds
+                FROM site_usage
+                WHERE usage_date = @date AND seconds > 0
+                ORDER BY seconds DESC;
+                """;
+            cmd.Parameters.AddWithValue("@date", dateKey);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new SiteUsageRecord(
+                    reader.GetString(0),
+                    ParseCategory(reader.GetString(1)),
+                    reader.GetInt32(2)));
+            }
+        }
+
+        return list;
+    }
+
+    public void IncrementDailyUnlock(DateOnly date)
+    {
+        var dateKey = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        lock (_gate)
+        {
+            using var conn = OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO daily_metrics (usage_date, unlocks)
+                VALUES (@date, 1)
+                ON CONFLICT(usage_date) DO UPDATE SET unlocks = unlocks + 1;
+                """;
+            cmd.Parameters.AddWithValue("@date", dateKey);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    public int GetDailyUnlocks(DateOnly date)
+    {
+        var dateKey = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        lock (_gate)
+        {
+            using var conn = OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT unlocks FROM daily_metrics WHERE usage_date = @date LIMIT 1;";
+            cmd.Parameters.AddWithValue("@date", dateKey);
+            var scalar = cmd.ExecuteScalar();
+            return scalar is null or DBNull ? 0 : Convert.ToInt32(scalar, CultureInfo.InvariantCulture);
         }
     }
 
@@ -790,6 +911,24 @@ public sealed class ScreenTimeDatabase
             """;
         cmd.Parameters.AddWithValue("@date", dateKey);
         cmd.Parameters.AddWithValue("@proc", proc);
+        cmd.Parameters.AddWithValue("@delta", delta);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static void AddSiteSecondsInternal(SqliteConnection conn, SqliteTransaction tx, string dateKey, string domain, AppCategory category, int delta)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            INSERT INTO site_usage (usage_date, domain, category, seconds)
+            VALUES (@date, @domain, @cat, @delta)
+            ON CONFLICT(usage_date, domain) DO UPDATE SET
+                seconds = seconds + excluded.seconds,
+                category = excluded.category;
+            """;
+        cmd.Parameters.AddWithValue("@date", dateKey);
+        cmd.Parameters.AddWithValue("@domain", domain);
+        cmd.Parameters.AddWithValue("@cat", category.ToString());
         cmd.Parameters.AddWithValue("@delta", delta);
         cmd.ExecuteNonQuery();
     }

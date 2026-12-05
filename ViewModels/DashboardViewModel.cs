@@ -52,6 +52,46 @@ public sealed class TopAppItem : ObservableObject
     }
 }
 
+public sealed class TopSiteItem : ObservableObject
+{
+    private string _categoryText = string.Empty;
+    private string _durationText = string.Empty;
+    private double _progressPercent;
+    private bool _isBlocked;
+
+    public required string Domain { get; init; }
+
+    public string CategoryText
+    {
+        get => _categoryText;
+        set => SetProperty(ref _categoryText, value);
+    }
+
+    public string DurationText
+    {
+        get => _durationText;
+        set => SetProperty(ref _durationText, value);
+    }
+
+    public double ProgressPercent
+    {
+        get => _progressPercent;
+        set => SetProperty(ref _progressPercent, value);
+    }
+
+    public bool IsBlocked
+    {
+        get => _isBlocked;
+        set
+        {
+            if (SetProperty(ref _isBlocked, value))
+                OnPropertyChanged(nameof(BlockButtonText));
+        }
+    }
+
+    public string BlockButtonText => _isBlocked ? "✓ Blocked" : "Block";
+}
+
 public sealed class CategorySliceItem
 {
     public required string Name { get; init; }
@@ -149,7 +189,20 @@ public sealed class DashboardViewModel : ObservableObject
     private string _freezeBadgeText = "0 freezes";
     private string _totalSessionsText = "0 sessions";
     private string _todayStreakStatus = "Finish a focus session without stopping today";
+    private string _appsCountText = "0";
+    private string _streakShortText = "0d";
+    private string _workDevPercentText = "0%";
+    private string _unlocksCountText = "0";
+    private double _workDevPercent;
+    private string _goalProgressText = "Goal: 0% of 4h";
+    private string _distractionPercentText = "0%";
+    private string _peakHourTitle = "Building activity insight...";
+    private string _peakHourDetail = "Keep working and FocusGuard will surface your highest-output hours.";
+    private string _wellnessStatusText = "Eye break in 20m";
+    private DateOnly _cachedPrevDate = DateOnly.MinValue;
+    private int _cachedPrevTotal;
     private bool _hasApps;
+    private bool _hasSites;
     private bool _hasCategories;
     private ISeries[] _weeklySeries = [];
     private IEnumerable<ICartesianAxis> _weeklyXAxes = [];
@@ -157,6 +210,7 @@ public sealed class DashboardViewModel : ObservableObject
     private ISeries[] _categorySeries = [];
 
     public ObservableCollection<TopAppItem> TopApps { get; } = [];
+    public ObservableCollection<TopSiteItem> TopSites { get; } = [];
     public ObservableCollection<CategorySliceItem> CategoryBreakdown { get; } = [];
     public ObservableCollection<HourlySlotItem> HourlySlots { get; } = [];
     public ObservableCollection<StreakDayItem> StreakDays { get; } = [];
@@ -167,9 +221,88 @@ public sealed class DashboardViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _selectedDate, value))
+            {
+                OnPropertyChanged(nameof(CanSelectNextDay));
+                OnPropertyChanged(nameof(IsViewingToday));
                 Refresh();
+            }
         }
     }
+
+    public bool CanSelectNextDay => _selectedDate < DateOnly.FromDateTime(DateTime.Now);
+    public bool IsViewingToday => _selectedDate == DateOnly.FromDateTime(DateTime.Now);
+
+    public string AppsCountText
+    {
+        get => _appsCountText;
+        private set => SetProperty(ref _appsCountText, value);
+    }
+
+    public string StreakShortText
+    {
+        get => _streakShortText;
+        private set => SetProperty(ref _streakShortText, value);
+    }
+
+    public string WorkDevPercentText
+    {
+        get => _workDevPercentText;
+        private set => SetProperty(ref _workDevPercentText, value);
+    }
+
+    public double WorkDevPercent
+    {
+        get => _workDevPercent;
+        private set => SetProperty(ref _workDevPercent, value);
+    }
+
+    public string DistractionPercentText
+    {
+        get => _distractionPercentText;
+        private set => SetProperty(ref _distractionPercentText, value);
+    }
+
+    public string PeakHourTitle
+    {
+        get => _peakHourTitle;
+        private set => SetProperty(ref _peakHourTitle, value);
+    }
+
+    public string PeakHourDetail
+    {
+        get => _peakHourDetail;
+        private set => SetProperty(ref _peakHourDetail, value);
+    }
+
+    public string UnlocksCountText
+    {
+        get => _unlocksCountText;
+        private set => SetProperty(ref _unlocksCountText, value);
+    }
+
+    public string GoalProgressText
+    {
+        get => _goalProgressText;
+        private set => SetProperty(ref _goalProgressText, value);
+    }
+
+    public string WellnessStatusText
+    {
+        get => _wellnessStatusText;
+        private set => SetProperty(ref _wellnessStatusText, value);
+    }
+
+    public bool HasSites
+    {
+        get => _hasSites;
+        private set
+        {
+            if (SetProperty(ref _hasSites, value))
+                OnPropertyChanged(nameof(HasNoSites));
+        }
+    }
+
+    public bool HasNoSites => !_hasSites;
 
     public string SelectedDayTitle
     {
@@ -292,12 +425,31 @@ public sealed class DashboardViewModel : ObservableObject
         SelectedDate = today.AddDays(-(6 - index));
     }
 
-    public void Refresh()
+    public void SelectPreviousDay()
+    {
+        SelectedDate = _selectedDate.AddDays(-1);
+    }
+
+    public void SelectNextDay()
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
-        RefreshSummaryAndLists(today);
+        if (_selectedDate < today)
+            SelectedDate = _selectedDate.AddDays(1);
+    }
+
+    public void SelectToday()
+    {
+        SelectedDate = DateOnly.FromDateTime(DateTime.Now);
+    }
+
+    public void Refresh()
+    {
+        _cachedPrevDate = DateOnly.MinValue;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var dailyApps = RefreshSummaryAndLists(today);
+        var selectedTotal = dailyApps.Sum(x => x.Seconds);
         RefreshWeeklyChart(today);
-        RefreshCategories(_services.Tracker.GetTotalSeconds(_selectedDate));
+        RefreshCategories(selectedTotal);
         RefreshStreak(today);
     }
 
@@ -306,6 +458,7 @@ public sealed class DashboardViewModel : ObservableObject
     private void RefreshStreak(DateOnly today)
     {
         var stats = _services.Database.GetFocusStreakStats(today, 28);
+        StreakShortText = $"{stats.CurrentStreak}d";
         StreakBadgeText = $"{stats.CurrentStreak} day{(stats.CurrentStreak == 1 ? "" : "s")} streak";
         LongestStreakText = $"Best: {stats.LongestStreak}d";
         FreezeBadgeText = stats.AvailableFreezes == 1 ? "1 freeze ready" : $"{stats.AvailableFreezes} freezes ready";
@@ -377,7 +530,7 @@ public sealed class DashboardViewModel : ObservableObject
             RefreshSummaryAndLists(today);
     }
 
-    private void RefreshSummaryAndLists(DateOnly today)
+    private List<AppUsageRecord> RefreshSummaryAndLists(DateOnly today)
     {
         var isToday = _selectedDate == today;
         SelectedDayTitle = isToday
@@ -392,31 +545,113 @@ public sealed class DashboardViewModel : ObservableObject
                 ? "Session locked"
                 : "Tracking active";
 
-        var selectedTotal = _services.Tracker.GetTotalSeconds(_selectedDate);
+        var dailyApps = _services.Tracker.GetDailyUsage(_selectedDate);
+        var selectedTotal = dailyApps.Sum(x => x.Seconds);
         SelectedTotalText = ScreenTimeDatabase.FormatDuration(selectedTotal);
+        AppsCountText = dailyApps.Count.ToString();
 
-        var prevTotal = _services.Tracker.GetTotalSeconds(_selectedDate.AddDays(-1));
-        ComparisonText = BuildComparisonText(selectedTotal, prevTotal, isToday);
-        FocusRatioText = BuildFocusRatioText(_services.Tracker.GetCategoryTotals(_selectedDate), selectedTotal);
+        var prevDate = _selectedDate.AddDays(-1);
+        if (_cachedPrevDate != prevDate)
+        {
+            _cachedPrevTotal = _services.Tracker.GetTotalSeconds(prevDate);
+            _cachedPrevDate = prevDate;
+        }
+        ComparisonText = BuildComparisonText(selectedTotal, _cachedPrevTotal, isToday);
+        FocusRatioText = BuildFocusRatioFromApps(dailyApps, selectedTotal);
+        UnlocksCountText = _services.Tracker.GetDailyUnlocks(_selectedDate).ToString();
+        WellnessStatusText = _services.Breaks.EyeBreakStatusText;
 
-        RefreshTopApps(selectedTotal);
+        RefreshTopApps(dailyApps);
+        RefreshTopSites();
         RefreshHourlyStrip();
+        return dailyApps;
     }
 
-    private static string BuildFocusRatioText(List<CategoryTotal> cats, int total)
+    public void ToggleBlockSite(string domain)
     {
-        if (total <= 0)
-            return "Track apps to see focus vs. distraction balance";
+        if (string.IsNullOrWhiteSpace(domain)) return;
 
-        var productive = cats
-            .Where(c => c.Category is AppCategory.Productivity or AppCategory.Development)
-            .Sum(c => c.TotalSeconds);
-        var distracting = cats
-            .Where(c => c.Category is AppCategory.Social or AppCategory.Entertainment or AppCategory.Games)
-            .Sum(c => c.TotalSeconds);
+        var normalized = domain.Trim().ToLowerInvariant();
+        var existing = _services.Settings.GetCustomDomainList().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!existing.Remove(normalized))
+            existing.Add(normalized);
+
+        _services.Settings.CustomBlockedDomains = string.Join(", ", existing.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+        _services.Focus.RefreshCustomSiteGuard();
+        foreach (var item in TopSites)
+        {
+            if (item.Domain.Equals(normalized, StringComparison.OrdinalIgnoreCase))
+                item.IsBlocked = existing.Contains(normalized);
+        }
+    }
+
+    private void RefreshTopSites()
+    {
+        var sites = _services.Tracker.GetSiteUsage(_selectedDate).Take(6).ToList();
+        HasSites = sites.Count > 0;
+        var maxSecs = Math.Max(1, sites.FirstOrDefault()?.Seconds ?? 1);
+        var blocked = _services.Settings.GetCustomDomainList().ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var sameOrder = TopSites.Count == sites.Count &&
+                        Enumerable.Range(0, sites.Count).All(i =>
+                            TopSites[i].Domain.Equals(sites[i].Domain, StringComparison.OrdinalIgnoreCase));
+
+        if (sameOrder)
+        {
+            for (var i = 0; i < sites.Count; i++)
+            {
+                var s = sites[i];
+                var item = TopSites[i];
+                item.CategoryText = s.Category.ToString();
+                item.DurationText = ScreenTimeDatabase.FormatDuration(s.Seconds);
+                item.ProgressPercent = Math.Clamp(s.Seconds * 100.0 / maxSecs, 2, 100);
+                item.IsBlocked = blocked.Contains(s.Domain);
+            }
+            return;
+        }
+
+        TopSites.Clear();
+        foreach (var s in sites)
+        {
+            TopSites.Add(new TopSiteItem
+            {
+                Domain = s.Domain,
+                CategoryText = s.Category.ToString(),
+                DurationText = ScreenTimeDatabase.FormatDuration(s.Seconds),
+                ProgressPercent = Math.Clamp(s.Seconds * 100.0 / maxSecs, 2, 100),
+                IsBlocked = blocked.Contains(s.Domain)
+            });
+        }
+    }
+
+    private string BuildFocusRatioFromApps(List<AppUsageRecord> apps, int total)
+    {
+        var goalMinutes = Math.Max(30, _services.Settings.DailyFocusGoalMinutes);
+        var goalLabel = goalMinutes % 60 == 0 ? $"{goalMinutes / 60}h" : $"{goalMinutes}m";
+
+        if (total <= 0)
+        {
+            WorkDevPercent = 0;
+            WorkDevPercentText = "0%";
+            DistractionPercentText = "0%";
+            GoalProgressText = $"Goal: 0% of {goalLabel} focus";
+            return "Track apps to see focus vs. distraction balance";
+        }
+
+        var productive = apps
+            .Where(a => a.Category is AppCategory.Productivity or AppCategory.Development)
+            .Sum(a => a.Seconds);
+        var distracting = apps
+            .Where(a => a.Category is AppCategory.Social or AppCategory.Entertainment or AppCategory.Games)
+            .Sum(a => a.Seconds);
 
         var prodPct = (int)Math.Round(productive * 100.0 / total);
         var distPct = (int)Math.Round(distracting * 100.0 / total);
+        var goalPct = (int)Math.Clamp(Math.Round(productive * 100.0 / (goalMinutes * 60.0)), 0, 100);
+        WorkDevPercent = prodPct;
+        WorkDevPercentText = $"{prodPct}%";
+        DistractionPercentText = $"{distPct}%";
+        GoalProgressText = $"Work goal: {goalPct}% of {goalLabel}";
         return $"{prodPct}% work/dev  •  {distPct}% social/games";
     }
 
@@ -511,9 +746,9 @@ public sealed class DashboardViewModel : ObservableObject
         ];
     }
 
-    private void RefreshTopApps(int dayTotal)
+    private void RefreshTopApps(List<AppUsageRecord> dailyApps)
     {
-        var top = _services.Tracker.GetDailyUsage(_selectedDate).Take(6).ToList();
+        var top = dailyApps.Take(6).ToList();
         HasApps = top.Count > 0;
         var maxSecs = Math.Max(1, top.FirstOrDefault()?.Seconds ?? 1);
 
@@ -603,13 +838,38 @@ public sealed class DashboardViewModel : ObservableObject
             }
         }
 
+        var maxHour = 0;
+        var maxHourSecs = 0;
         for (var h = 0; h < 24; h++)
         {
             var secs = hours[h];
+            if (secs > maxHourSecs)
+            {
+                maxHourSecs = secs;
+                maxHour = h;
+            }
             var slot = HourlySlots[h];
             slot.BarHeight = secs <= 0 ? 4.0 : Math.Clamp(6.0 + (secs / (double)maxSec) * 58.0, 6.0, 64.0);
             slot.BarOpacity = secs <= 0 ? 0.22 : Math.Clamp(0.45 + (secs / (double)maxSec) * 0.55, 0.45, 1.0);
             slot.ToolTipText = $"{h:00}:00–{h:00}:59  •  {ScreenTimeDatabase.FormatDuration(secs)}";
+        }
+
+        if (maxHourSecs > 0)
+        {
+            static string FormatHour12(int hour) => hour switch
+            {
+                0 => "12 AM",
+                < 12 => $"{hour} AM",
+                12 => "12 PM",
+                _ => $"{hour - 12} PM"
+            };
+            PeakHourTitle = $"Peak window: {FormatHour12(maxHour)} – {FormatHour12((maxHour + 1) % 24)}";
+            PeakHourDetail = $"{ScreenTimeDatabase.FormatDuration(maxHourSecs)} active • Click to protect this window with Focus Mode.";
+        }
+        else
+        {
+            PeakHourTitle = "No peak window recorded yet";
+            PeakHourDetail = "Start working and FocusGuard will identify your busiest productivity hours.";
         }
     }
 

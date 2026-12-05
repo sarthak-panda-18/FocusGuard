@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Graphics;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -43,6 +44,10 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) => StopIntroAudio();
 
         UpdateHeaderStatus();
+        UiMotion.StartPulse(StatusPulseRing, 0.85f, 1.85f, 1650);
+        UiMotion.AttachInteractiveHover(HeaderStatusButton, 1.03f, -1f);
+        UiMotion.AttachInteractiveHover(FloatingWidgetButton, 1.06f, -1f);
+        UiMotion.AttachInteractiveHover(ThemeToggleButton, 1.06f, -1f);
         NavigateTo("dashboard");
         StartIntro();
     }
@@ -134,6 +139,19 @@ public sealed partial class MainWindow : Window
         catch { }
     }
 
+    public void NavigateToSection(string tag)
+    {
+        foreach (var obj in NavView.MenuItems.Concat(NavView.FooterMenuItems))
+        {
+            if (obj is NavigationViewItem item && Equals(item.Tag, tag))
+            {
+                NavView.SelectedItem = item;
+                break;
+            }
+        }
+        NavigateTo(tag);
+    }
+
     private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.SelectedItem is NavigationViewItem item && item.Tag is string tag)
@@ -152,7 +170,17 @@ public sealed partial class MainWindow : Window
 
         PageHeaderTitle.Text = title;
         if (ContentFrame.CurrentSourcePageType != pageType)
-            ContentFrame.Navigate(pageType, _services);
+            ContentFrame.Navigate(pageType, _services, new DrillInNavigationTransitionInfo());
+    }
+
+    private void OnHeaderStatusClick(object sender, RoutedEventArgs e)
+    {
+        NavigateToSection("focus");
+    }
+
+    private void OnFloatingWidgetClick(object sender, RoutedEventArgs e)
+    {
+        App.CurrentApp.SetFloatingWidgetVisible(!App.CurrentApp.IsFloatingWidgetOpen);
     }
 
     private void OnThemeToggleClick(object sender, RoutedEventArgs e)
@@ -173,22 +201,37 @@ public sealed partial class MainWindow : Window
 
     private void UpdateHeaderStatus()
     {
+        var now = DateTime.Now;
+        var greeting = now.Hour switch
+        {
+            < 12 => "Good morning",
+            < 17 => "Good afternoon",
+            _ => "Good evening"
+        };
+        GreetingSubtext.Text = $"{greeting}  •  {now:ddd, MMM d}";
+
         if (_services.Focus.IsActive && _services.Focus.Current is { } session)
         {
             var left = session.EndsAt - DateTimeOffset.Now;
             if (left < TimeSpan.Zero) left = TimeSpan.Zero;
             HeaderStatusText.Text = $"Focus ON • {(int)left.TotalMinutes:00}:{left.Seconds:00}";
-            StatusDot.Fill = (Brush)Application.Current.Resources["AccentSolidBrush"];
+            var brush = (Brush)Application.Current.Resources["AccentSolidBrush"];
+            StatusDot.Fill = brush;
+            StatusPulseRing.Fill = brush;
         }
         else if (_services.Tracker.IsPaused)
         {
             HeaderStatusText.Text = "Tracking paused";
-            StatusDot.Fill = (Brush)Application.Current.Resources["WarningBrush"];
+            var brush = (Brush)Application.Current.Resources["WarningBrush"];
+            StatusDot.Fill = brush;
+            StatusPulseRing.Fill = brush;
         }
         else
         {
             HeaderStatusText.Text = "Tracking active";
-            StatusDot.Fill = (Brush)Application.Current.Resources["SuccessBrush"];
+            var brush = (Brush)Application.Current.Resources["SuccessBrush"];
+            StatusDot.Fill = brush;
+            StatusPulseRing.Fill = brush;
         }
     }
 }

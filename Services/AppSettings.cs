@@ -19,6 +19,12 @@ public sealed class AppSettings
     private const string ScheduleStartHourKey = "Focus.ScheduleStartHour";
     private const string ScheduleEndHourKey = "Focus.ScheduleEndHour";
     private const string ScheduleWeekdaysOnlyKey = "Focus.ScheduleWeekdaysOnly";
+    private const string EyeBreakEnabledKey = "Wellness.EyeBreakEnabled";
+    private const string EyeBreakIntervalKey = "Wellness.EyeBreakIntervalMinutes";
+    private const string HydrationBreakEnabledKey = "Wellness.HydrationBreakEnabled";
+    private const string HydrationBreakIntervalKey = "Wellness.HydrationBreakIntervalMinutes";
+    private const string DailyFocusGoalKey = "Dashboard.DailyFocusGoalMinutes";
+    private const string ShowFloatingWidgetKey = "Widget.ShowFloatingWidget";
 
     private static ApplicationDataContainer Values => ApplicationData.Current.LocalSettings;
 
@@ -74,14 +80,14 @@ public sealed class AppSettings
 
     public int PomodoroWorkMinutes
     {
-        get => GetInt(PomodoroWorkKey, 25, 1, 180);
-        set => Values.Values[PomodoroWorkKey] = Math.Clamp(value, 1, 180);
+        get => GetInt(PomodoroWorkKey, 25, 1, 100_000);
+        set => Values.Values[PomodoroWorkKey] = Math.Clamp(value, 1, 100_000);
     }
 
     public int PomodoroBreakMinutes
     {
-        get => GetInt(PomodoroBreakKey, 5, 1, 60);
-        set => Values.Values[PomodoroBreakKey] = Math.Clamp(value, 1, 60);
+        get => GetInt(PomodoroBreakKey, 5, 1, 1440);
+        set => Values.Values[PomodoroBreakKey] = Math.Clamp(value, 1, 1440);
     }
 
     public bool ScheduleEnabled
@@ -106,6 +112,42 @@ public sealed class AppSettings
     {
         get => GetBool(ScheduleWeekdaysOnlyKey, true);
         set => Values.Values[ScheduleWeekdaysOnlyKey] = value;
+    }
+
+    public bool EyeBreakEnabled
+    {
+        get => GetBool(EyeBreakEnabledKey, true);
+        set => Values.Values[EyeBreakEnabledKey] = value;
+    }
+
+    public int EyeBreakIntervalMinutes
+    {
+        get => GetInt(EyeBreakIntervalKey, 20, 10, 90);
+        set => Values.Values[EyeBreakIntervalKey] = Math.Clamp(value, 10, 90);
+    }
+
+    public bool HydrationBreakEnabled
+    {
+        get => GetBool(HydrationBreakEnabledKey, true);
+        set => Values.Values[HydrationBreakEnabledKey] = value;
+    }
+
+    public int HydrationBreakIntervalMinutes
+    {
+        get => GetInt(HydrationBreakIntervalKey, 45, 15, 180);
+        set => Values.Values[HydrationBreakIntervalKey] = Math.Clamp(value, 15, 180);
+    }
+
+    public int DailyFocusGoalMinutes
+    {
+        get => GetInt(DailyFocusGoalKey, 240, 30, 720);
+        set => Values.Values[DailyFocusGoalKey] = Math.Clamp(value, 30, 720);
+    }
+
+    public bool ShowFloatingWidget
+    {
+        get => GetBool(ShowFloatingWidgetKey, false);
+        set => Values.Values[ShowFloatingWidgetKey] = value;
     }
 
     public string[] GetCustomDomainList()

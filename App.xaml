@@ -12,67 +12,87 @@
 
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#111015" />
-                    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#1C1A22" />
-                    <SolidColorBrush x:Key="CardBorderBrush" Color="#2F2B38" />
-                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#26222D" />
-                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FAF7F5" />
-                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#B8AEB4" />
-                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#EC6B91" />
-                    <SolidColorBrush x:Key="HeroForegroundBrush" Color="#1E1418" />
-                    <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#CC1E1418" />
-                    <SolidColorBrush x:Key="BarTrackBrush" Color="#2E2938" />
+                    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#0A0B0F" />
+                    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#131620" />
+                    <SolidColorBrush x:Key="CardBorderBrush" Color="#252A3C" />
+                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#1B1F2E" />
+                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#F8FAFC" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#98A2B8" />
+                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#F472B6" />
+                    <SolidColorBrush x:Key="FocusBlueBrush" Color="#60A5FA" />
+                    <SolidColorBrush x:Key="HeroForegroundBrush" Color="#140D14" />
+                    <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#CC140D14" />
+                    <SolidColorBrush x:Key="BarTrackBrush" Color="#23283A" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="#34D399" />
                     <SolidColorBrush x:Key="WarningBrush" Color="#FBBF24" />
                     <SolidColorBrush x:Key="DangerBrush" Color="#F87171" />
                     <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#F6E7CC" Offset="0" />
-                        <GradientStop Color="#E8BA9E" Offset="0.5" />
-                        <GradientStop Color="#EC6B91" Offset="1" />
+                        <GradientStop Color="#FCE7C8" Offset="0" />
+                        <GradientStop Color="#F5B4A8" Offset="0.48" />
+                        <GradientStop Color="#F472B6" Offset="1" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="AuroraGlowBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#38BDF8" Offset="0" />
+                        <GradientStop Color="#8B5CF6" Offset="0.52" />
+                        <GradientStop Color="#F472B6" Offset="1" />
                     </LinearGradientBrush>
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#FBF7F4" />
+                    <SolidColorBrush x:Key="PageBackgroundBrush" Color="#F4F6FA" />
                     <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="CardBorderBrush" Color="#EFE5DF" />
-                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#FDF3EE" />
-                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#1E1418" />
-                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#75666D" />
-                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#DB4B78" />
-                    <SolidColorBrush x:Key="HeroForegroundBrush" Color="#1E1418" />
-                    <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#CC1E1418" />
-                    <SolidColorBrush x:Key="BarTrackBrush" Color="#F2E7E1" />
+                    <SolidColorBrush x:Key="CardBorderBrush" Color="#E2E8F0" />
+                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#EEF2F8" />
+                    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#0F172A" />
+                    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#64748B" />
+                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#DB2777" />
+                    <SolidColorBrush x:Key="FocusBlueBrush" Color="#2563EB" />
+                    <SolidColorBrush x:Key="HeroForegroundBrush" Color="#181018" />
+                    <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#CC181018" />
+                    <SolidColorBrush x:Key="BarTrackBrush" Color="#E5EAF2" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="#059669" />
                     <SolidColorBrush x:Key="WarningBrush" Color="#D97706" />
                     <SolidColorBrush x:Key="DangerBrush" Color="#DC2626" />
                     <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Color="#FFF2DA" Offset="0" />
-                        <GradientStop Color="#F5C7AD" Offset="0.5" />
-                        <GradientStop Color="#F2799D" Offset="1" />
+                        <GradientStop Color="#F8C6B4" Offset="0.48" />
+                        <GradientStop Color="#F472B6" Offset="1" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="AuroraGlowBrush" StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#0284C7" Offset="0" />
+                        <GradientStop Color="#7C3AED" Offset="0.52" />
+                        <GradientStop Color="#DB2777" Offset="1" />
                     </LinearGradientBrush>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
-            <CornerRadius x:Key="CardCornerRadius">16</CornerRadius>
+            <CornerRadius x:Key="CardCornerRadius">18</CornerRadius>
             <Thickness x:Key="CardPadding">20</Thickness>
 
             <Style x:Key="CardBorderStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource CardBackgroundBrush}" />
                 <Setter Property="BorderBrush" Value="{ThemeResource CardBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="16" />
+                <Setter Property="CornerRadius" Value="18" />
                 <Setter Property="Padding" Value="20" />
+            </Style>
+
+            <Style x:Key="MicroKpiCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="16" />
+                <Setter Property="Padding" Value="16,14" />
             </Style>
 
             <Style x:Key="HeroGradientCardStyle" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource AccentGradientBrush}" />
-                <Setter Property="CornerRadius" Value="16" />
-                <Setter Property="Padding" Value="24" />
+                <Setter Property="CornerRadius" Value="18" />
+                <Setter Property="Padding" Value="22" />
             </Style>
 
             <Style x:Key="SectionHeadingStyle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="17" />
+                <Setter Property="FontSize" Value="16" />
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{ThemeResource PrimaryTextBrush}" />
             </Style>

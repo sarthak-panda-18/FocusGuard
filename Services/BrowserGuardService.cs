@@ -46,6 +46,8 @@ public sealed class BrowserGuardService : IDisposable
     private HashSet<string> _blockedDomains = new(StringComparer.OrdinalIgnoreCase);
     private bool _strict;
     private int _sweeping;
+    private nint _lastSentHwnd;
+    private long _lastSentTickMs;
 
     public void Start(IEnumerable<Category> categories, IEnumerable<string> domains, bool strict, IEnumerable<string>? extraKeywords = null)
     {
@@ -124,6 +126,12 @@ public sealed class BrowserGuardService : IDisposable
                 {
                     if (hwnd == fg)
                     {
+                        var nowMs = Environment.TickCount64;
+                        if (hwnd == _lastSentHwnd && (nowMs - _lastSentTickMs) < 750)
+                            return true;
+
+                        _lastSentHwnd = hwnd;
+                        _lastSentTickMs = nowMs;
                         SendCtrlW();
                         if (strict)
                         {

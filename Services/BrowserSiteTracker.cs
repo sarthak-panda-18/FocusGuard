@@ -1,0 +1,224 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using FocusGuard.Models;
+
+namespace FocusGuard.Services;
+
+public sealed record ResolvedBrowserSite(string Domain, AppCategory Category);
+
+/// <summary>
+/// Lightweight, zero-extension browser website tracker. Inspects the active browser window
+/// title only when the foreground HWND or window title changes, mapping domains and major web
+/// apps into canonical sites + categories with near-zero CPU overhead.
+/// </summary>
+public sealed partial class BrowserSiteTracker
+{
+    private static readonly HashSet<string> BrowserProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "brave", "chrome", "msedge", "msedge_proxy", "chrome_proxy",
+        "firefox", "opera", "vivaldi", "arc", "waterfox", "zen", "librewolf"
+    };
+
+    private static readonly string[] BrowserSuffixes =
+    [
+        " - Brave", " - Google Chrome", " - Microsoft Edge", " — Mozilla Firefox",
+        " - Mozilla Firefox", " - Opera", " - Vivaldi", " - Arc", " - Waterfox",
+        " - Zen Browser", " - LibreWolf", " - Chromium"
+    ];
+
+    private static readonly (string Keyword, string Domain, AppCategory Category)[] BrandRules =
+    [
+        ("youtube", "youtube.com", AppCategory.Entertainment),
+        ("netflix", "netflix.com", AppCategory.Entertainment),
+        ("twitch", "twitch.tv", AppCategory.Entertainment),
+        ("prime video", "primevideo.com", AppCategory.Entertainment),
+        ("hotstar", "hotstar.com", AppCategory.Entertainment),
+        ("spotify", "open.spotify.com", AppCategory.Entertainment),
+        ("instagram", "instagram.com", AppCategory.Social),
+        ("whatsapp", "web.whatsapp.com", AppCategory.Social),
+        ("discord", "discord.com", AppCategory.Social),
+        ("reddit", "reddit.com", AppCategory.Social),
+        ("linkedin", "linkedin.com", AppCategory.Social),
+        ("tiktok", "tiktok.com", AppCategory.Social),
+        ("facebook", "facebook.com", AppCategory.Social),
+        ("threads", "threads.net", AppCategory.Social),
+        ("pinterest", "pinterest.com", AppCategory.Social),
+        (" / x", "x.com", AppCategory.Social),
+        ("twitter", "x.com", AppCategory.Social),
+        ("github", "github.com", AppCategory.Development),
+        ("gitlab", "gitlab.com", AppCategory.Development),
+        ("stack overflow", "stackoverflow.com", AppCategory.Development),
+        ("leetcode", "leetcode.com", AppCategory.Development),
+        ("hacker news", "news.ycombinator.com", AppCategory.Development),
+        ("microsoft learn", "learn.microsoft.com", AppCategory.Development),
+        ("partner center", "partner.microsoft.com", AppCategory.Development),
+        ("azure portal", "portal.azure.com", AppCategory.Development),
+        ("google cloud", "console.cloud.google.com", AppCategory.Development),
+        ("vercel", "vercel.com", AppCategory.Development),
+        ("netlify", "netlify.com", AppCategory.Development),
+        ("supabase", "supabase.com", AppCategory.Development),
+        ("cloudflare", "dash.cloudflare.com", AppCategory.Development),
+        ("chatgpt", "chatgpt.com", AppCategory.Productivity),
+        ("claude", "claude.ai", AppCategory.Productivity),
+        ("gemini", "gemini.google.com", AppCategory.Productivity),
+        ("perplexity", "perplexity.ai", AppCategory.Productivity),
+        ("notion", "notion.so", AppCategory.Productivity),
+        ("figma", "figma.com", AppCategory.Productivity),
+        ("canva", "canva.com", AppCategory.Productivity),
+        ("gmail", "mail.google.com", AppCategory.Productivity),
+        ("google docs", "docs.google.com", AppCategory.Productivity),
+        ("google sheets", "sheets.google.com", AppCategory.Productivity),
+        ("google slides", "slides.google.com", AppCategory.Productivity),
+        ("google drive", "drive.google.com", AppCategory.Productivity),
+        ("google meet", "meet.google.com", AppCategory.Productivity),
+        ("google calendar", "calendar.google.com", AppCategory.Productivity),
+        ("outlook", "outlook.live.com", AppCategory.Productivity),
+        ("microsoft teams", "teams.microsoft.com", AppCategory.Productivity),
+        ("wikipedia", "wikipedia.org", AppCategory.Productivity),
+        ("amazon", "amazon.com", AppCategory.Browsers),
+        ("google search", "google.com", AppCategory.Browsers),
+        (" - google", "google.com", AppCategory.Browsers),
+    ];
+
+    private static readonly Dictionary<string, AppCategory> DomainCategoryOverrides = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["github.com"] = AppCategory.Development,
+        ["gitlab.com"] = AppCategory.Development,
+        ["stackoverflow.com"] = AppCategory.Development,
+        ["leetcode.com"] = AppCategory.Development,
+        ["localhost"] = AppCategory.Development,
+        ["127.0.0.1"] = AppCategory.Development,
+        ["learn.microsoft.com"] = AppCategory.Development,
+        ["partner.microsoft.com"] = AppCategory.Development,
+        ["vercel.com"] = AppCategory.Development,
+        ["youtube.com"] = AppCategory.Entertainment,
+        ["netflix.com"] = AppCategory.Entertainment,
+        ["twitch.tv"] = AppCategory.Entertainment,
+        ["instagram.com"] = AppCategory.Social,
+        ["web.whatsapp.com"] = AppCategory.Social,
+        ["whatsapp.com"] = AppCategory.Social,
+        ["reddit.com"] = AppCategory.Social,
+        ["x.com"] = AppCategory.Social,
+        ["discord.com"] = AppCategory.Social,
+        ["chatgpt.com"] = AppCategory.Productivity,
+        ["claude.ai"] = AppCategory.Productivity,
+        ["gemini.google.com"] = AppCategory.Productivity,
+        ["notion.so"] = AppCategory.Productivity,
+        ["figma.com"] = AppCategory.Productivity,
+        ["docs.google.com"] = AppCategory.Productivity,
+        ["mail.google.com"] = AppCategory.Productivity,
+    };
+
+    private nint _lastHwnd;
+    private string _lastTitle = string.Empty;
+    private ResolvedBrowserSite? _lastResolved;
+
+    public static bool IsBrowserProcess(string processName) =>
+        !string.IsNullOrWhiteSpace(processName) && BrowserProcesses.Contains(processName);
+
+    public ResolvedBrowserSite? ResolveForegroundSite(string foregroundProcessName)
+    {
+        if (!IsBrowserProcess(foregroundProcessName))
+            return null;
+
+        var hwnd = GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return null;
+
+        var title = ReadWindowTitle(hwnd);
+        if (string.IsNullOrWhiteSpace(title))
+            return null;
+
+        if (hwnd == _lastHwnd && title.Equals(_lastTitle, StringComparison.Ordinal))
+            return _lastResolved;
+
+        var resolved = ParseTitleToSite(title);
+        _lastHwnd = hwnd;
+        _lastTitle = title;
+        _lastResolved = resolved;
+        return resolved;
+    }
+
+    public static AppCategory CategorizeDomain(string domain)
+    {
+        if (DomainCategoryOverrides.TryGetValue(domain, out var cat))
+            return cat;
+
+        var lower = domain.ToLowerInvariant();
+        if (lower.Contains("docs.") || lower.Contains("dev") || lower.Contains("api.") || lower.StartsWith("localhost"))
+            return AppCategory.Development;
+        return AppCategory.Browsers;
+    }
+
+    private static ResolvedBrowserSite? ParseTitleToSite(string rawTitle)
+    {
+        var clean = rawTitle.Trim();
+        foreach (var suffix in BrowserSuffixes)
+        {
+            if (clean.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                clean = clean[..^suffix.Length].Trim();
+                break;
+            }
+        }
+
+        // Remove common tab-count / audio prefixes & profile suffixes if present.
+        clean = clean.Replace(" - Audio playing", string.Empty, StringComparison.OrdinalIgnoreCase)
+                     .Replace(" - Muted", string.Empty, StringComparison.OrdinalIgnoreCase)
+                     .Trim();
+
+        if (string.IsNullOrWhiteSpace(clean) || clean.Equals("New Tab", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        // 1. Check explicit domain / localhost token in title first.
+        var match = DomainTokenRegex().Match(clean);
+        if (match.Success)
+        {
+            var domain = NormalizeHost(match.Value);
+            if (!string.IsNullOrEmpty(domain))
+                return new ResolvedBrowserSite(domain, CategorizeDomain(domain));
+        }
+
+        // 2. Match known web platform titles accurately.
+        var lower = clean.ToLowerInvariant();
+        foreach (var (keyword, domain, cat) in BrandRules)
+        {
+            if (lower.Contains(keyword, StringComparison.Ordinal))
+                return new ResolvedBrowserSite(domain, cat);
+        }
+
+        return null;
+    }
+
+    private static string NormalizeHost(string raw)
+    {
+        var host = raw.Trim().ToLowerInvariant();
+        if (host.StartsWith("www.", StringComparison.Ordinal))
+            host = host[4..];
+        var colon = host.IndexOf(':');
+        if (colon > 0 && !host.StartsWith("localhost", StringComparison.Ordinal))
+            host = host[..colon];
+        return host;
+    }
+
+    private static string ReadWindowTitle(IntPtr hwnd)
+    {
+        var len = GetWindowTextLengthW(hwnd);
+        if (len <= 0) return string.Empty;
+        var sb = new StringBuilder(len + 1);
+        _ = GetWindowTextW(hwnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    [GeneratedRegex(@"\b(?:localhost(?::\d+)?|(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|app|in|co|edu|gov|tv|so))\b", RegexOptions.IgnoreCase)]
+    private static partial Regex DomainTokenRegex();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextW(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextLengthW(IntPtr hWnd);
+}

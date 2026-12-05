@@ -24,6 +24,11 @@ public sealed class AppMetadataService
     private readonly string _iconsFolder;
     private readonly ConcurrentDictionary<string, AppMetadataUpdate> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> _iconExtractionInFlight = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _fgGate = new();
+    private nint _lastHwnd;
+    private uint _lastPid;
+    private long _lastResolvedTicks;
+    private AppMetadataUpdate? _lastResolvedApp;
 
     public AppMetadataService(string? iconsFolder = null)
     {
@@ -38,6 +43,14 @@ public sealed class AppMetadataService
 
         GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0) return null;
+
+        var nowTicks = Environment.TickCount64;
+        lock (_fgGate)
+        {
+            // Avoid Win32/Process object churn every second when focus hasn't changed window or PID.
+            if (hwnd == _lastHwnd && pid == _lastPid && _lastResolvedApp is not null && (nowTicks - _lastResolvedTicks) < 8_000)
+                return _lastResolvedApp;
+        }
 
         var resolvedPid = pid;
         string processName;
@@ -67,11 +80,26 @@ public sealed class AppMetadataService
             }
         }
 
+        AppMetadataUpdate? result;
         if (_cache.TryGetValue(processName, out var cached))
-            return cached;
+        {
+            result = cached;
+        }
+        else
+        {
+            var exePath = GetExePath(resolvedPid) ?? string.Empty;
+            result = BuildAndCacheMetadata(processName, exePath, null, onIconReady);
+        }
 
-        var exePath = GetExePath(resolvedPid) ?? string.Empty;
-        return BuildAndCacheMetadata(processName, exePath, null, onIconReady);
+        lock (_fgGate)
+        {
+            _lastHwnd = hwnd;
+            _lastPid = pid;
+            _lastResolvedTicks = nowTicks;
+            _lastResolvedApp = result;
+        }
+
+        return result;
     }
 
     /// <summary>Resolves metadata and queues icon extraction for an installed executable path.</summary>

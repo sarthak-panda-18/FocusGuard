@@ -8,7 +8,7 @@
 
   <Identity Name="SarthakPanda.Focus-Guard"
             Publisher="CN=94C468A7-F27B-4B8F-8252-B554B5B31488"
-            Version="1.0.0.0" />
+            Version="1.1.0.0" />
 
   <Properties>
     <DisplayName>Focus-Guard</DisplayName>
@@ -56,10 +56,8 @@
 
   <Capabilities>
     <!-- internetClient is used optionally to download StevenBlack domain blocklists from GitHub.
-         runFullTrust and allowElevation allow editing the Windows hosts file and closing blocked apps
-         with FocusGuard's own UAC prompt; the Microsoft Store requires declaring & justifying them. -->
+         runFullTrust enables desktop WinUI 3 foreground window tracking and closing distracting browser tabs/apps. -->
     <Capability Name="internetClient" />
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="allowElevation" />
   </Capabilities>
 </Package>

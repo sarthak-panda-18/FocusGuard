@@ -10,10 +10,26 @@ namespace FocusGuard.Views;
 public sealed partial class SettingsPage : Page
 {
     public SettingsViewModel ViewModel { get; private set; } = null!;
+    private bool _motionWired;
 
     public SettingsPage()
     {
         InitializeComponent();
+        Loaded += OnPageLoaded;
+    }
+
+    private void OnPageLoaded(object sender, RoutedEventArgs e)
+    {
+        UIElement[] cards = [AppearanceCard, StartupCard, WellnessCard, PrivacyCard, UpdatesCard];
+        UiMotion.AnimateEntrance(cards, staggerMs: 50);
+
+        if (_motionWired) return;
+        _motionWired = true;
+        foreach (var card in cards)
+        {
+            if (card is FrameworkElement fe)
+                UiMotion.AttachInteractiveHover(fe, hoverScale: 1.008f, hoverLiftY: -1.5f);
+        }
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -73,5 +89,17 @@ public sealed partial class SettingsPage : Page
         };
 
         await dialog.ShowAsync();
+    }
+
+    private async void OnCheckForUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        var window = App.CurrentApp.MainWindowInstance;
+        if (window is null) return;
+        await ViewModel.CheckForUpdatesAsync(WindowNative.GetWindowHandle(window));
+    }
+
+    private async void OnOpenStoreClick(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.OpenStoreListingAsync();
     }
 }

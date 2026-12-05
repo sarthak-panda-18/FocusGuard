@@ -5,9 +5,9 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- Paired with rescap:allowElevation in Package.appxmanifest so Windows displays
-             FocusGuard's own UAC prompt on launch for hosts-file website blocking. -->
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+        <!-- Use asInvoker so Windows uap5:StartupTask launches FocusGuard silently in the tray
+             at sign-in and Store UAC certification passes. Hosts-file blocking uses optional elevation. -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

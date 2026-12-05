@@ -1,14 +1,24 @@
 using FocusGuard.Services;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using Windows.ApplicationModel;
+using Windows.Services.Store;
 using Windows.Storage.Pickers;
+using Windows.System;
 using WinRT.Interop;
 
 namespace FocusGuard.ViewModels;
 
+public sealed record ReleaseNoteItem(string Version, string Headline, IReadOnlyList<string> Highlights);
+
 public sealed class SettingsViewModel : ObservableObject
 {
+    private const string StoreProductId = "9NT95FD2SQLJ";
     private static readonly int[] IdleOptionsSeconds = [60, 180, 300, 600, 900];
     private static readonly int[] RetentionOptionsDays = [30, 60, 90, 180, 365];
+    private static readonly int[] EyeBreakOptionsMinutes = [15, 20, 30, 45];
+    private static readonly int[] HydrationOptionsMinutes = [30, 45, 60, 90];
+    private static readonly int[] DailyGoalOptionsMinutes = [120, 180, 240, 360, 480];
 
     private readonly AppServices _services;
     private int _selectedThemeIndex;
@@ -18,18 +28,44 @@ public sealed class SettingsViewModel : ObservableObject
     private bool _muteIntroSound;
     private int _idleIndex;
     private int _retentionIndex;
+    private bool _eyeBreakEnabled;
+    private int _eyeBreakIntervalIndex;
+    private bool _hydrationBreakEnabled;
+    private int _hydrationBreakIntervalIndex;
+    private int _dailyGoalIndex;
+    private bool _showFloatingWidget;
     private string _startupStatusHint = string.Empty;
     private string _exportMessage = string.Empty;
     private string _historyStatusMessage = string.Empty;
+    private string _updateStatusMessage = "Checks Microsoft Store for newer Focus-Guard releases.";
+    private bool _isCheckingUpdates;
     private bool _suppressStartupSync;
 
     public IReadOnlyList<string> ThemeOptions { get; } = ["System default", "Light", "Dark"];
     public IReadOnlyList<string> IdleOptions { get; } = ["1 minute", "3 minutes", "5 minutes", "10 minutes", "15 minutes"];
     public IReadOnlyList<string> RetentionOptions { get; } = ["30 days", "60 days", "90 days", "180 days", "365 days"];
+    public IReadOnlyList<string> EyeBreakOptions { get; } = ["15 minutes", "20 minutes", "30 minutes", "45 minutes"];
+    public IReadOnlyList<string> HydrationOptions { get; } = ["30 minutes", "45 minutes", "60 minutes", "90 minutes"];
+    public IReadOnlyList<string> DailyGoalOptions { get; } = ["2 hours", "3 hours", "4 hours", "6 hours", "8 hours"];
+    public string CurrentVersionDisplay { get; }
+
+    public IReadOnlyList<ReleaseNoteItem> ReleaseNotes { get; } =
+    [
+        new ReleaseNoteItem(
+            "v1.1",
+            "Animated Bento UI, Websites, Wellness Breaks & Silent Boot Tracking",
+            [
+                "• Reimagined Bento Dashboard with GPU Composition hover animations, time-of-day greeting, Work/Dev goal gauge, PC unlocks counter, and Peak Hour insight.",
+                "• Added zero-extension Top Websites tracking with one-click site blocking right from the Dashboard.",
+                "• Added always-on-top Floating Desktop Mini Widget, 20-20-20 Eye Rest & Hydration break reminders, and Focus Mode reactor animations.",
+                "• Fixed Windows StartupTask auto-tracking at boot with unelevated asInvoker execution, single-instance lock, IDE categorization, and Store updates."
+            ])
+    ];
 
     public SettingsViewModel(AppServices services)
     {
         _services = services;
+        CurrentVersionDisplay = ResolveInstalledVersionDisplay();
         SyncFromSettings();
         _services.Theme.ThemeChanged += _ => SyncThemeIndex();
     }
@@ -172,11 +208,83 @@ public sealed class SettingsViewModel : ObservableObject
         ExportMessage = $"Exported screen-time history to {file.Name}.";
     }
 
+    public bool ShowFloatingWidget
+    {
+        get => _showFloatingWidget;
+        set
+        {
+            if (SetProperty(ref _showFloatingWidget, value))
+                App.CurrentApp.SetFloatingWidgetVisible(value);
+        }
+    }
+
+    public bool EyeBreakEnabled
+    {
+        get => _eyeBreakEnabled;
+        set
+        {
+            if (SetProperty(ref _eyeBreakEnabled, value))
+                _services.Settings.EyeBreakEnabled = value;
+        }
+    }
+
+    public int EyeBreakIntervalIndex
+    {
+        get => _eyeBreakIntervalIndex;
+        set
+        {
+            if (value >= 0 && value < EyeBreakOptionsMinutes.Length && SetProperty(ref _eyeBreakIntervalIndex, value))
+                _services.Settings.EyeBreakIntervalMinutes = EyeBreakOptionsMinutes[value];
+        }
+    }
+
+    public bool HydrationBreakEnabled
+    {
+        get => _hydrationBreakEnabled;
+        set
+        {
+            if (SetProperty(ref _hydrationBreakEnabled, value))
+                _services.Settings.HydrationBreakEnabled = value;
+        }
+    }
+
+    public int HydrationBreakIntervalIndex
+    {
+        get => _hydrationBreakIntervalIndex;
+        set
+        {
+            if (value >= 0 && value < HydrationOptionsMinutes.Length && SetProperty(ref _hydrationBreakIntervalIndex, value))
+                _services.Settings.HydrationBreakIntervalMinutes = HydrationOptionsMinutes[value];
+        }
+    }
+
+    public int DailyGoalIndex
+    {
+        get => _dailyGoalIndex;
+        set
+        {
+            if (value >= 0 && value < DailyGoalOptionsMinutes.Length && SetProperty(ref _dailyGoalIndex, value))
+                _services.Settings.DailyFocusGoalMinutes = DailyGoalOptionsMinutes[value];
+        }
+    }
+
     private void SyncFromSettings()
     {
         SyncThemeIndex();
         _minimizeToTray = _services.Settings.MinimizeToTrayOnClose;
         _muteIntroSound = _services.Settings.MuteIntroSound;
+        _showFloatingWidget = _services.Settings.ShowFloatingWidget;
+        _eyeBreakEnabled = _services.Settings.EyeBreakEnabled;
+        _hydrationBreakEnabled = _services.Settings.HydrationBreakEnabled;
+
+        _eyeBreakIntervalIndex = Array.IndexOf(EyeBreakOptionsMinutes, _services.Settings.EyeBreakIntervalMinutes);
+        if (_eyeBreakIntervalIndex < 0) _eyeBreakIntervalIndex = 1; // 20m
+
+        _hydrationBreakIntervalIndex = Array.IndexOf(HydrationOptionsMinutes, _services.Settings.HydrationBreakIntervalMinutes);
+        if (_hydrationBreakIntervalIndex < 0) _hydrationBreakIntervalIndex = 1; // 45m
+
+        _dailyGoalIndex = Array.IndexOf(DailyGoalOptionsMinutes, _services.Settings.DailyFocusGoalMinutes);
+        if (_dailyGoalIndex < 0) _dailyGoalIndex = 2; // 4h
 
         var idle = _services.Settings.IdleTimeoutSeconds;
         _idleIndex = Array.IndexOf(IdleOptionsSeconds, idle);
@@ -230,6 +338,91 @@ public sealed class SettingsViewModel : ObservableObject
         finally
         {
             _suppressStartupSync = false;
+        }
+    }
+
+    public bool IsCheckingUpdates
+    {
+        get => _isCheckingUpdates;
+        private set
+        {
+            if (SetProperty(ref _isCheckingUpdates, value))
+                OnPropertyChanged(nameof(CanCheckUpdates));
+        }
+    }
+
+    public bool CanCheckUpdates => !IsCheckingUpdates;
+
+    public string UpdateStatusMessage
+    {
+        get => _updateStatusMessage;
+        private set => SetProperty(ref _updateStatusMessage, value);
+    }
+
+    public async Task CheckForUpdatesAsync(nint windowHandle)
+    {
+        if (IsCheckingUpdates) return;
+
+        IsCheckingUpdates = true;
+        UpdateStatusMessage = "Checking Microsoft Store for updates...";
+        try
+        {
+            var context = StoreContext.GetDefault();
+            InitializeWithWindow.Initialize(context, windowHandle);
+
+            var updates = await context.GetAppAndOptionalStorePackageUpdatesAsync();
+            if (updates.Count == 0)
+            {
+                UpdateStatusMessage = $"You're up to date ({CurrentVersionDisplay}).";
+                return;
+            }
+
+            UpdateStatusMessage = $"Downloading update ({updates.Count} package{(updates.Count == 1 ? string.Empty : "s")})...";
+            var result = await context.RequestDownloadAndInstallStorePackageUpdatesAsync(updates);
+            UpdateStatusMessage = result.OverallState switch
+            {
+                StorePackageUpdateState.Completed => "Update installed. Restart Focus-Guard to finish updating.",
+                StorePackageUpdateState.Canceled => "Update download canceled.",
+                _ => $"Update stopped ({result.OverallState}). Try updating directly from Microsoft Store."
+            };
+        }
+        catch (COMException)
+        {
+            UpdateStatusMessage = $"Store update check is unavailable on local/sideloaded builds ({CurrentVersionDisplay}). Use Open Store to view published releases.";
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusMessage = $"Could not check for updates: {ex.Message}";
+        }
+        finally
+        {
+            IsCheckingUpdates = false;
+        }
+    }
+
+    public async Task OpenStoreListingAsync()
+    {
+        try
+        {
+            await Launcher.LaunchUriAsync(new Uri($"ms-windows-store://pdp/?ProductId={StoreProductId}"));
+        }
+        catch
+        {
+            UpdateStatusMessage = "Could not launch Microsoft Store on this device.";
+        }
+    }
+
+    private static string ResolveInstalledVersionDisplay()
+    {
+        try
+        {
+            var v = Package.Current.Id.Version;
+            return $"Focus-Guard v{v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+        }
+        catch
+        {
+            var v = Assembly.GetExecutingAssembly().GetName().Version;
+            return v is null ? "Focus-Guard v1.1.0.0" : $"Focus-Guard v{v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
         }
     }
 }

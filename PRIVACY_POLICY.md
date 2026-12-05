@@ -16,12 +16,12 @@ FocusGuard does **not** require an account and does **not** collect, upload, or 
 
 To provide its core features, FocusGuard stores the following data **exclusively on your Windows device** inside the app's local Windows application storage (`ApplicationData.Current.LocalFolder` and `LocalSettings`):
 
-- **Application Screen-Time Metrics:** The foreground window's executable/process name, display name, assigned category (for example, `Productivity`, `Browsers`, `Games`, `Entertainment`, `Social`, `Development`, or `Other`), and active foreground usage duration aggregated by day and hour in a local SQLite database (`focusguard.db`).
-- **Cached Application Icons:** PNG icons extracted locally from installed desktop applications so your Dashboard and Apps list display recognizable icons without repeated disk lookups.
-- **User Preferences & Limits:** Your chosen theme, startup and system-tray preferences, idle timeout threshold, data retention window, custom daily per-app time limits, and active Focus Mode timer/category settings.
+- **Application & Domain Screen-Time Metrics:** The foreground window's executable/process name, display name, canonical domain name (for example, `github.com`), assigned category (for example, `Productivity`, `Browsers`, `Games`, `Entertainment`, `Social`, `Development`, or `Other`), and active foreground usage duration aggregated by day and hour in a local SQLite database (`focusguard.db`).
+- **Cached Application Icons:** PNG icons extracted locally from installed desktop applications so your Dashboard displays recognizable icons without repeated disk lookups.
+- **User Preferences & Wellness Settings:** Your chosen theme, startup and system-tray preferences, idle timeout threshold, data retention window, 20-20-20 break reminder preferences, and active Focus Mode timer/category settings.
 - **Cached Domain Blocklists:** Local copies of open-source domain lists used during active Focus Mode sessions (`blocklists/`).
 
-FocusGuard does **not** record keystrokes, take screenshots, capture webcam/microphone input, or log full URLs or webpage contents. Window titles are checked **in memory only** during an active Focus Mode session solely to detect and close browser tabs matching your selected blocked categories and are never written to disk or transmitted.
+FocusGuard does **not** record keystrokes, take screenshots, capture webcam/microphone input, or log full URL paths or webpage contents. Window titles are checked **in memory only** to resolve canonical domain names and close distracting browser tabs matching your selected blocked categories. Nothing is ever transmitted to external servers.
 
 ---
 
@@ -42,11 +42,11 @@ When updating website blocklists for Focus Mode, FocusGuard makes read-only HTTP
 
 ## 4. System Permissions & Local Changes
 
-To enforce strict Focus Mode sessions, FocusGuard requires full-trust desktop permissions and Windows administrator elevation (`runFullTrust` / `allowElevation`) to:
+FocusGuard operates strictly unelevated (`asInvoker`) with standard desktop capabilities (`runFullTrust` and `internetClient`) to:
 
-- Temporarily add blocked domain entries between `# FocusGuard Start` and `# FocusGuard End` in your local Windows `hosts` file (`%SystemRoot%\System32\drivers\etc\hosts`) while Focus Mode is active, and automatically remove them when Focus Mode ends or the app stops.
 - Close blocked desktop apps or distracting browser tabs matching active Focus categories.
-- Query the active foreground process handle solely to calculate on-device screen time.
+- Query the active foreground process handle and window title solely on-device to calculate screen time and website categories.
+- Optionally update the local Windows `hosts` file (`%SystemRoot%\System32\drivers\etc\hosts`) between `# >>> FocusGuard BEGIN` and `# <<< FocusGuard END` **only** if a user explicitly chooses to run FocusGuard as Administrator via Windows.
 
 ---
 

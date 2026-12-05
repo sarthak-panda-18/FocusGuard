@@ -31,6 +31,7 @@ public sealed class FocusController
     private readonly HostsBlocker _hosts = new();
     private readonly AppBlocker _apps = new();
     private readonly BrowserGuardService _browserGuard = new();
+    private readonly BrowserGuardService _customSiteGuard = new();
 
     private string? _suppressedScheduleWindow;
     private bool _scheduleStartInFlight;
@@ -105,6 +106,27 @@ public sealed class FocusController
         ClearBlocksOnly();
     }
 
+    public void RefreshCustomSiteGuard()
+    {
+        if (IsActive && Current is { IsBreakPhase: false } activeSession)
+        {
+            _customSiteGuard.Stop();
+            _ = ApplyAsync(activeSession);
+            return;
+        }
+
+        var customDomains = _settings?.GetCustomDomainList() ?? [];
+        if (customDomains.Length == 0)
+        {
+            _customSiteGuard.Stop();
+            return;
+        }
+
+        var domainSet = new HashSet<string>(customDomains, StringComparer.OrdinalIgnoreCase);
+        var keywords = BuildDomainKeywords(customDomains);
+        _customSiteGuard.Start([], domainSet, strict: false, keywords);
+    }
+
     public void Tick()
     {
         if (Current is { } s && s.EndsAt <= DateTimeOffset.Now)
@@ -138,6 +160,7 @@ public sealed class FocusController
         try { _hosts.Clear(); } catch { }
         Current = null;
         ApplicationData.Current.LocalSettings.Values.Remove(SettingKey);
+        RefreshCustomSiteGuard();
     }
 
     private void CompleteOrAdvancePhase(Session s)
@@ -312,19 +335,14 @@ public sealed class FocusController
 
         if (s.Categories.Length > 0 || customDomains.Length > 0)
         {
+            _customSiteGuard.Stop();
             var domains = s.Categories.Length > 0
                 ? await Lists.GetDomainsAsync(s.Categories)
                 : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            var customKeywords = new List<string>(customDomains.Length * 2);
+            var customKeywords = BuildDomainKeywords(customDomains);
             foreach (var d in customDomains)
-            {
                 domains.Add(d);
-                customKeywords.Add(d);
-                var dot = d.IndexOf('.');
-                if (dot >= 3)
-                    customKeywords.Add(d[..dot]);
-            }
 
             if (HostsBlocker.IsAdministrator())
             {
@@ -338,12 +356,55 @@ public sealed class FocusController
 
             _browserGuard.Start(s.Categories, domains, s.Strict, customKeywords);
         }
+        else
+        {
+            _browserGuard.Stop();
+            _customSiteGuard.Stop();
+        }
 
         var blockSocial = s.Categories.Contains(Category.Social);
         if (blockSocial || s.BlockApps || customApps.Length > 0)
             _apps.Start(blockSocial, s.BlockApps, customApps);
 
         Current = s;
+    }
+
+    private static List<string> BuildDomainKeywords(IEnumerable<string> customDomains)
+    {
+        var keywords = new List<string>();
+        foreach (var raw in customDomains)
+        {
+            var d = raw.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(d)) continue;
+            keywords.Add(d);
+
+            if (d == "x.com")
+            {
+                keywords.Add(" / x");
+                keywords.Add("twitter");
+                continue;
+            }
+            if (d == "mail.google.com")
+            {
+                keywords.Add("gmail");
+                keywords.Add("mail.google");
+                continue;
+            }
+
+            var parts = d.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2)
+            {
+                var first = parts[0];
+                var sld = parts[^2];
+                if (first.Length >= 3 && first is not ("www" or "web" or "open" or "app"))
+                    keywords.Add(parts.Length > 2 ? $"{first}.{sld}" : first);
+                if (sld.Length >= 3 && sld is not ("google" or "microsoft" or "yahoo" or "amazon"))
+                    keywords.Add(sld);
+                if (first.Length >= 3 && parts.Length == 2)
+                    keywords.Add(first);
+            }
+        }
+        return keywords.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private void PlayBellChime()

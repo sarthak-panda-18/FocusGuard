@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="FocusGuard.Views.FloatingWidgetWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Focus-Guard Mini HUD">
+
+    <Grid x:Name="RootSurface"
+          Background="{ThemeResource CardBackgroundBrush}"
+          BorderBrush="{ThemeResource CardBorderBrush}"
+          BorderThickness="1.5"
+          Padding="14,12"
+          PointerPressed="OnDragPointerPressed"
+          PointerMoved="OnDragPointerMoved"
+          PointerReleased="OnDragPointerReleased">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header strip: live dot + status + quick controls -->
+        <Grid Grid.Row="0" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                <Ellipse x:Name="HudDot" Width="8" Height="8" Fill="{ThemeResource SuccessBrush}" />
+                <TextBlock x:Name="HudStatusLabel" Text="Focus-Guard"
+                           FontSize="11" FontWeight="SemiBold"
+                           Foreground="{ThemeResource SecondaryTextBrush}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="PauseButton" Click="OnTogglePauseClick"
+                        ToolTipService.ToolTip="Pause / Resume tracking"
+                        Width="26" Height="26" Padding="0" CornerRadius="7"
+                        Background="{ThemeResource SubtleSurfaceBrush}" BorderThickness="0">
+                    <FontIcon x:Name="PauseIcon" Glyph="&#xE769;" FontSize="11" />
+                </Button>
+                <Button Click="OnOpenDashboardClick"
+                        ToolTipService.ToolTip="Open Focus-Guard"
+                        Width="26" Height="26" Padding="0" CornerRadius="7"
+                        Background="{ThemeResource SubtleSurfaceBrush}" BorderThickness="0">
+                    <FontIcon Glyph="&#xE8A7;" FontSize="11" />
+                </Button>
+                <Button Click="OnCloseWidgetClick"
+                        ToolTipService.ToolTip="Hide floating widget"
+                        Width="26" Height="26" Padding="0" CornerRadius="7"
+                        Background="{ThemeResource SubtleSurfaceBrush}" BorderThickness="0">
+                    <FontIcon Glyph="&#xE711;" FontSize="10" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Metrics strip: Screen Time + Subtext -->
+        <Grid Grid.Row="1" Margin="0,8,0,0" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock x:Name="ScreenTimeText" Text="0s"
+                           FontSize="24" FontWeight="Bold"
+                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                <TextBlock x:Name="SubStatusText" Text="Eye break in 20m"
+                           FontSize="11"
+                           Foreground="{ThemeResource SecondaryTextBrush}"
+                           TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <TextBlock x:Name="WorkRatioChip" Grid.Column="1" Text="0% dev"
+                       FontSize="12" FontWeight="Bold"
+                       Foreground="{ThemeResource AccentSolidBrush}"
+                       VerticalAlignment="Center" />
+        </Grid>
+    </Grid>
+</Window>

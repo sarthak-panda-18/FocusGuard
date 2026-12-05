@@ -23,7 +23,6 @@ public sealed class FocusViewModel : ObservableObject
     private bool _scheduleWeekdaysOnly = true;
     private bool _isActive;
     private bool _isBusy;
-    private bool _showAdminBar;
     private string _statusTitle = "Ready to focus";
     private string _countdownText = "45:00";
     private string _countdownSubtext = "Session duration";
@@ -40,7 +39,6 @@ public sealed class FocusViewModel : ObservableObject
     public FocusViewModel(AppServices services)
     {
         _services = services;
-        _showAdminBar = !HostsBlocker.IsAdministrator();
         _pomodoroEnabled = services.Settings.PomodoroEnabled;
         _pomodoroBreakText = services.Settings.PomodoroBreakMinutes.ToString();
         _selectedMinutes = _pomodoroEnabled ? services.Settings.PomodoroWorkMinutes : 45;
@@ -69,19 +67,32 @@ public sealed class FocusViewModel : ObservableObject
         }
     }
 
+    public int SliderMinutes
+    {
+        get => Math.Min(180, _selectedMinutes);
+        set
+        {
+            // Ignore WinUI Slider clamping back to 180 when a custom duration > 180m is active.
+            if (value == 180 && _selectedMinutes > 180)
+                return;
+            SelectedMinutes = value;
+        }
+    }
+
     public int SelectedMinutes
     {
         get => _selectedMinutes;
         set
         {
-            var clamped = Math.Clamp(value, 1, 480);
+            var clamped = Math.Clamp(value, 1, 100_000);
             if (SetProperty(ref _selectedMinutes, clamped) && !_isActive)
             {
                 _sessionTotalSeconds = clamped * 60;
                 CountdownText = FormatTime(TimeSpan.FromMinutes(clamped));
                 if (_pomodoroEnabled)
-                    _services.Settings.PomodoroWorkMinutes = Math.Clamp(clamped, 1, 180);
+                    _services.Settings.PomodoroWorkMinutes = clamped;
                 OnPropertyChanged(nameof(CustomMinutesText));
+                OnPropertyChanged(nameof(SliderMinutes));
                 OnPropertyChanged(nameof(IsPreset25));
                 OnPropertyChanged(nameof(IsPreset45));
                 OnPropertyChanged(nameof(IsPreset60));
@@ -122,7 +133,7 @@ public sealed class FocusViewModel : ObservableObject
         {
             if (int.TryParse(value?.Trim(), out var mins) && mins >= 1)
             {
-                var clamped = Math.Clamp(mins, 1, 60);
+                var clamped = Math.Clamp(mins, 1, 1440);
                 _services.Settings.PomodoroBreakMinutes = clamped;
                 SetProperty(ref _pomodoroBreakText, clamped.ToString());
             }
@@ -139,7 +150,10 @@ public sealed class FocusViewModel : ObservableObject
         set
         {
             if (SetProperty(ref _customDomainsText, value ?? string.Empty))
+            {
                 _services.Settings.CustomBlockedDomains = _customDomainsText;
+                _services.Focus.RefreshCustomSiteGuard();
+            }
         }
     }
 
@@ -219,7 +233,6 @@ public sealed class FocusViewModel : ObservableObject
         }
     }
 
-    public bool ShowAdminBar { get => _showAdminBar; set => SetProperty(ref _showAdminBar, value); }
     public string StatusTitle { get => _statusTitle; private set => SetProperty(ref _statusTitle, value); }
     public string CountdownText { get => _countdownText; private set => SetProperty(ref _countdownText, value); }
     public string CountdownSubtext { get => _countdownSubtext; private set => SetProperty(ref _countdownSubtext, value); }
@@ -325,7 +338,7 @@ public sealed class FocusViewModel : ObservableObject
 
             if ((cats.Count > 0 || _services.Settings.GetCustomDomainList().Length > 0) && !_services.Focus.HostsBlockingActive)
             {
-                MessageText = "Browser tab guard is active. Run as administrator to also block at the system hosts-file level.";
+                MessageText = "Focus session active — distracting websites and apps are blocked.";
             }
         }
         catch (Exception ex)

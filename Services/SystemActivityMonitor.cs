@@ -27,6 +27,7 @@ public sealed class SystemActivityMonitor : IDisposable
     public volatile bool IsSystemSuspended;
 
     public event Action? StateChanged;
+    public event Action? SessionUnlocked;
 
     public SystemActivityMonitor()
     {
@@ -64,6 +65,7 @@ public sealed class SystemActivityMonitor : IDisposable
             {
                 IsSessionLocked = false;
                 StateChanged?.Invoke();
+                SessionUnlocked?.Invoke();
             }
         }
         else if (msg == WM_POWERBROADCAST)
