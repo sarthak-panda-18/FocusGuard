@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Focus-Guard for Windows — Screen Time Tracker, Site Blocker &amp; Study-Only YouTube</title>
+  <meta name="description" content="Focus-Guard is a free Windows 10 &amp; Windows 11 screen time tracker and distraction blocker with Focus Mode timers, Study-Only YouTube filtering, website &amp; app blocking, and 100% local privacy-first analytics." />
+  <meta name="keywords" content="Focus-Guard, FocusGuard, Windows screen time tracker, website blocker Windows 11, Study-Only YouTube, Pomodoro focus timer, app blocker Microsoft Store, productivity tracker" />
+  <meta name="author" content="Sarthak Panda" />
+  <meta name="theme-color" content="#0D0705" />
+
+  <!-- Google Search Console Verification: replace PASTE_TOKEN_HERE and uncomment when verifying -->
+  <!-- <meta name="google-site-verification" content="PASTE_TOKEN_HERE" /> -->
+
+  <link rel="canonical" href="https://sarthak-panda-18.github.io/FocusGuard/" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Focus-Guard" />
+  <meta property="og:title" content="Focus-Guard for Windows — Lock In. Protect Your Focus." />
+  <meta property="og:description" content="Track Windows screen time, run Pomodoro focus sessions, enable Study-Only YouTube, and block distracting sites &amp; apps — 100% locally on your PC." />
+  <meta property="og:url" content="https://sarthak-panda-18.github.io/FocusGuard/" />
+  <meta property="og:image" content="https://sarthak-panda-18.github.io/FocusGuard/assets/hero.png" />
+  <meta property="og:image:width" content="1920" />
+  <meta property="og:image:height" content="1080" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Focus-Guard for Windows — Screen Time Tracker &amp; Blocker" />
+  <meta name="twitter:description" content="Free Windows 10/11 productivity app with Screen Time Analytics, Focus Mode, Study-Only YouTube, and Site &amp; App Blocker." />
+  <meta name="twitter:image" content="https://sarthak-panda-18.github.io/FocusGuard/assets/hero.png" />
+
+  <!-- Structured Data for Google Search Rich Results -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Focus-Guard",
+    "alternateName": "FocusGuard",
+    "operatingSystem": "Windows 10, Windows 11",
+    "applicationCategory": "ProductivityApplication",
+    "applicationSubCategory": "Screen Time Tracker & Focus Blocker",
+    "softwareVersion": "1.1.3.0",
+    "url": "https://sarthak-panda-18.github.io/FocusGuard/",
+    "downloadUrl": "https://apps.microsoft.com/detail/9NT95FD2SQLJ",
+    "installUrl": "https://apps.microsoft.com/detail/9NT95FD2SQLJ",
+    "image": "https://sarthak-panda-18.github.io/FocusGuard/assets/icon.png",
+    "screenshot": [
+      "https://sarthak-panda-18.github.io/FocusGuard/assets/hero.png",
+      "https://sarthak-panda-18.github.io/FocusGuard/assets/boxart.png",
+      "https://sarthak-panda-18.github.io/FocusGuard/assets/poster.png"
+    ],
+    "description": "Windows 10 & Windows 11 screen-time tracker and distraction blocker featuring Focus Mode, Study-Only YouTube subject filtering, website and app blocking, Pomodoro timers, and 20-20-20 wellness breaks with 100% local SQLite storage.",
+    "featureList": [
+      "Screen Time Tracker with per-app and per-website breakdowns",
+      "Focus Mode with custom timers, Pomodoro cycles, Strict Mode, and Focus Streak",
+      "Study-Only YouTube filter blocking Shorts, cartoons, and entertainment tabs",
+      "Site & App Blocker for Social media, Safe & 18+, Gambling, and distracting desktop apps",
+      "Floating mini timer widget and 20-20-20 eye break reminders",
+      "100% local privacy-first SQLite storage with CSV export"
+    ],
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD",
+      "availability": "https://schema.org/InStock"
+    },
+    "author": {
+      "@type": "Person",
+      "name": "Sarthak Panda",
+      "url": "https://github.com/sarthak-panda-18"
+    },
+    "publisher": {
+      "@type": "Person",
+      "name": "Sarthak Panda",
+      "email": "sarthakpanda.1202@gmail.com"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #0d0705;
+      --surface: #180e0a;
+      --surface-2: #22140e;
+      --border: #3a2318;
+      --border-soft: rgba(255, 138, 31, 0.22);
+      --text: #f6f4f1;
+      --muted: #b8a596;
+      --accent: #ff8a1f;
+      --accent-deep: #ad380c;
+      --accent-end: #8d2f10;
+      --emerald: #10b981;
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      background:
+        radial-gradient(900px 520px at 85% -10%, rgba(234, 88, 12, 0.16), transparent 65%),
+        radial-gradient(700px 420px at 10% 10%, rgba(255, 138, 31, 0.08), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: min(1140px, calc(100% - 32px));
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(13, 7, 5, 0.85);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 1.1rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    .nav-links a:hover { color: var(--text); }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 40px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 36px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 138, 31, 0.08);
+      color: var(--accent);
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+    }
+
+    h1 {
+      margin: 0 0 16px;
+      font-size: clamp(2.15rem, 4.4vw, 3.35rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+    }
+
+    .hero-sub {
+      margin: 0 0 28px;
+      font-size: 1.08rem;
+      color: var(--muted);
+      max-width: 54ch;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 22px;
+      border-radius: 12px;
+      font-weight: 650;
+      font-size: 0.98rem;
+      color: #ffffff;
+      background: linear-gradient(135deg, #ba430c 0%, var(--accent-deep) 55%, var(--accent-end) 100%);
+      border: 1px solid rgba(255, 152, 64, 0.45);
+      box-shadow: 0 10px 26px rgba(173, 56, 12, 0.35);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 32px rgba(255, 138, 31, 0.35);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 18px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--border-soft);
+      background: var(--surface-2);
+    }
+
+    .hero-meta {
+      margin-top: 16px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .hero-meta a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .hero-banner-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 10px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .hero-banner-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 14px;
+    }
+
+    /* Section Headings */
+    section { padding: 48px 0; }
+
+    .section-head {
+      margin-bottom: 28px;
+    }
+
+    .section-eyebrow {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 8px;
+      font-size: clamp(1.55rem, 2.8vw, 2.1rem);
+      letter-spacing: -0.02em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 62ch;
+    }
+
+    /* Features */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+    }
+
+    .card-badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(255, 138, 31, 0.1);
+      border: 1px solid rgba(255, 138, 31, 0.2);
+      border-radius: 8px;
+      padding: 4px 10px;
+      margin-bottom: 12px;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1.18rem;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+
+    /* Showcase Gallery */
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr 0.68fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .media-tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .media-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 12px;
+      display: block;
+    }
+
+    .media-caption {
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 0 4px 2px;
+    }
+
+    /* Highlights Strip */
+    .trust-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 32px 0 48px;
+      margin-top: 24px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+
+    .footer-links a:hover { color: var(--accent); }
+
+    @media (max-width: 900px) {
+      .hero-grid,
+      .features-grid,
+      .showcase-grid,
+      .trust-grid {
+        grid-template-columns: 1fr;
+      }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">
+        <img src="assets/icon.png" alt="Focus-Guard icon" width="36" height="36" />
+        <span>Focus-Guard</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#showcase">Preview</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="https://github.com/sarthak-panda-18/FocusGuard" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="pill">
+            <span class="dot" aria-hidden="true"></span>
+            <span>Windows 10 &amp; 11 · v1.1.3.0 · Free</span>
+          </div>
+          <h1>Lock in deep focus. Protect your screen time.</h1>
+          <p class="hero-sub">
+            Focus-Guard is a native WinUI 3 productivity companion for Windows. Track where your time goes, run focused work sprints, keep YouTube strictly on study topics, and block distracting websites and apps automatically — all stored locally on your PC.
+          </p>
+          <div class="cta-row">
+            <a class="btn-primary" href="https://apps.microsoft.com/detail/9NT95FD2SQLJ" target="_blank" rel="noopener">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M2 3.5h9.5v9H2v-9zm10.5 0H22v9h-9.5v-9zM2 13.5h9.5v9H2v-9zm10.5 0H22v9h-9.5v-9z"/>
+              </svg>
+              <span>Get it from Microsoft</span>
+            </a>
+            <a class="btn-secondary" href="ms-windows-store://pdp/?ProductId=9NT95FD2SQLJ">
+              Open in Microsoft Store App
+            </a>
+            <a class="btn-secondary" href="https://github.com/sarthak-panda-18/FocusGuard" target="_blank" rel="noopener">
+              View Source on GitHub
+            </a>
+          </div>
+          <p class="hero-meta">
+            100% local SQLite storage · No account required · Built for x64, x86 &amp; ARM64 ·
+            <a href="privacy.html">Read Privacy Policy</a>
+          </p>
+        </div>
+
+        <div class="hero-banner-card">
+          <img src="assets/hero.png" alt="Focus-Guard Ember hero banner showing Shield Medallion and key features" width="1920" height="1080" />
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow">Core Features</div>
+          <h2>Everything you need to stay intentional on Windows</h2>
+          <p>Lightweight, fast, and designed around real study and deep-work sessions without cloud logins or telemetry.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="card">
+            <span class="card-badge">Analytics</span>
+            <h3>Screen Time Tracker</h3>
+            <p>
+              Automatically tracks foreground apps and visited websites with real favicons, 7-day trend charts, hourly activity slots, PC unlock counts, and one-click CSV export.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">Sessions</span>
+            <h3>Focus Mode</h3>
+            <p>
+              Pick quick presets (25m, 45m, 60m, 90m) or any custom duration, enable auto-switching Pomodoro cycles, lock sessions with Strict Mode, track your daily streak, and keep a floating mini widget visible.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">Study Guard</span>
+            <h3>Study-Only YouTube</h3>
+            <p>
+              Choose your field of study and allowed subjects (or add custom comma-separated topics). Focus-Guard keeps relevant lectures open while automatically blocking YouTube Shorts, gaming, music, cartoons, and entertainment tabs.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-badge">Distraction Shield</span>
+            <h3>Site &amp; App Blocker</h3>
+            <p>
+              Toggle built-in Social media, Safe &amp; 18+, Gambling, and Distracting desktop app categories or add your own custom site rules — powered by refreshed community blocklists and offline fallbacks.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="showcase">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-eyebrow">Ember Design System</div>
+          <h2>Built natively with WinUI 3 &amp; .NET 8</h2>
+          <p>Runs cleanly unelevated in your system tray so focus protection and screen-time tracking keep working smoothly in the background.</p>
+        </div>
+
+        <div class="showcase-grid">
+          <figure class="media-tile">
+            <img src="assets/hero.png" alt="Focus-Guard for Windows promotional hero artwork" width="1920" height="1080" loading="lazy" />
+            <figcaption class="media-caption">Ember Store Hero — Screen Time Analytics, Study-Only YouTube &amp; Site/App Blocker</figcaption>
+          </figure>
+          <figure class="media-tile">
+            <img src="assets/boxart.png" alt="Focus-Guard Windows Store Box Art" width="1080" height="1080" loading="lazy" />
+            <figcaption class="media-caption">1:1 Microsoft Store Box Art</figcaption>
+          </figure>
+          <figure class="media-tile">
+            <img src="assets/poster.png" alt="Focus-Guard Store Poster Art" width="720" height="1080" loading="lazy" />
+            <figcaption class="media-caption">Store Poster Art</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Privacy and Wellness Highlights">
+      <div class="container trust-grid">
+        <div class="card">
+          <h3>Zero Cloud Telemetry</h3>
+          <p>All app usage, website metrics, and preferences remain inside a local SQLite database on your Windows PC.</p>
+        </div>
+        <div class="card">
+          <h3>20-20-20 Eye Wellness</h3>
+          <p>Gentle periodic break reminders help reduce eye strain during long coding or study blocks.</p>
+        </div>
+        <div class="card">
+          <h3>Works Without Admin</h3>
+          <p>Unelevated <code>asInvoker</code> design protects browser tabs and distracting apps cleanly straight from the Microsoft Store.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>&copy; 2026 Sarthak Panda · Focus-Guard for Windows</div>
+      <div class="footer-links">
+        <a href="https://apps.microsoft.com/detail/9NT95FD2SQLJ" target="_blank" rel="noopener">Microsoft Store</a>
+        <a href="https://github.com/sarthak-panda-18/FocusGuard" target="_blank" rel="noopener">GitHub</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="mailto:sarthakpanda.1202@gmail.com">Contact</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Focus-Guard for Windows</title>
+  <meta name="description" content="Privacy Policy for Focus-Guard: 100% local Windows screen-time tracking and Focus Mode blocking with zero cloud telemetry or account requirements." />
+  <link rel="canonical" href="https://sarthak-panda-18.github.io/FocusGuard/privacy.html" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <style>
+    :root {
+      --bg: #0d0705;
+      --surface: #180e0a;
+      --border: #3a2318;
+      --text: #f6f4f1;
+      --muted: #b8a596;
+      --accent: #ff8a1f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+    main {
+      width: min(820px, calc(100% - 32px));
+      margin: 40px auto 64px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 32px;
+    }
+    a { color: var(--accent); }
+    h1, h2 { letter-spacing: -0.02em; }
+    h2 { margin-top: 28px; font-size: 1.25rem; }
+    p, li { color: var(--muted); }
+    strong { color: var(--text); }
+    code {
+      background: rgba(255, 138, 31, 0.12);
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: var(--text);
+    }
+    .back {
+      display: inline-block;
+      margin-bottom: 16px;
+      text-decoration: none;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="index.html">&larr; Back to Focus-Guard</a>
+    <h1>Privacy Policy for Focus-Guard</h1>
+    <p>
+      <strong>Effective Date:</strong> 28 November 2026<br />
+      <strong>Publisher:</strong> Sarthak Panda<br />
+      <strong>Contact:</strong> <a href="mailto:sarthakpanda.1202@gmail.com">sarthakpanda.1202@gmail.com</a><br />
+      <strong>Repository:</strong> <a href="https://github.com/sarthak-panda-18/FocusGuard">https://github.com/sarthak-panda-18/FocusGuard</a>
+    </p>
+    <p>
+      Focus-Guard is a Windows desktop productivity, screen-time tracking, and website/app focus blocking application. Your privacy is fundamental to how Focus-Guard is designed: <strong>all personal usage data stays locally on your device.</strong>
+    </p>
+
+    <h2>1. Information Focus-Guard Stores Locally</h2>
+    <p>Focus-Guard does not require an account and does not collect, upload, or transmit your personal information to any server operated by us or third parties. All data stays locally inside Windows application storage (<code>ApplicationData.Current.LocalFolder</code> and <code>LocalSettings</code>):</p>
+    <ul>
+      <li><strong>Application &amp; Domain Screen-Time Metrics:</strong> Foreground process name, display name, canonical domain name, category, and active duration aggregated in a local SQLite database (<code>focusguard.db</code>).</li>
+      <li><strong>Cached Icons:</strong> Extracted app icons and site favicons cached locally for faster Dashboard rendering.</li>
+      <li><strong>Preferences &amp; Wellness Settings:</strong> Selected theme, startup and tray behavior, idle threshold, data retention window, 20-20-20 reminder preferences, and Focus Mode configuration.</li>
+      <li><strong>Cached Domain Blocklists:</strong> Local copies of open-source domain lists used during active Focus Mode sessions.</li>
+    </ul>
+
+    <h2>2. Network Access</h2>
+    <p>
+      Focus-Guard operates offline by default. When refreshing website blocklists, it performs read-only HTTPS GET requests exclusively to public open-source lists (<code>StevenBlack/hosts</code>) without sending device identifiers, analytics, or usage logs.
+    </p>
+
+    <h2>3. Data Sharing, Analytics, and Advertising</h2>
+    <ul>
+      <li><strong>No Data Selling or Sharing:</strong> We never sell, rent, trade, or share your data with third parties.</li>
+      <li><strong>No Telemetry or Trackers:</strong> Zero advertising SDKs, behavioral analytics, or remote crash telemetry.</li>
+    </ul>
+
+    <h2>4. Data Retention &amp; Deletion</h2>
+    <p>
+      Daily screen-time records older than your configured retention period (default 90 days) are pruned automatically. You can export your history to CSV or delete all locally stored data at any time by clearing data in Settings or uninstalling Focus-Guard.
+    </p>
+  </main>
+</body>
+</html>

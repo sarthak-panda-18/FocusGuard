@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sarthak-panda-18.github.io/FocusGuard/sitemap.xml
