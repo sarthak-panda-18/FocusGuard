@@ -8,7 +8,7 @@
 
   <Identity Name="SarthakPanda.Focus-Guard"
             Publisher="CN=94C468A7-F27B-4B8F-8252-B554B5B31488"
-            Version="1.1.0.0" />
+            Version="1.1.1.0" />
 
   <Properties>
     <DisplayName>Focus-Guard</DisplayName>

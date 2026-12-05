@@ -52,8 +52,8 @@ public sealed class SettingsViewModel : ObservableObject
     public IReadOnlyList<ReleaseNoteItem> ReleaseNotes { get; } =
     [
         new ReleaseNoteItem(
-            "v1.1",
-            "Animated Bento UI, Websites, Wellness Breaks & Silent Boot Tracking",
+            "v1.1.1",
+            "Animated Bento UI, Websites, Wellness Breaks & Focus Session Fixes",
             [
                 "• Reimagined Bento Dashboard with GPU Composition hover animations, time-of-day greeting, Work/Dev goal gauge, PC unlocks counter, and Peak Hour insight.",
                 "• Added zero-extension Top Websites tracking with one-click site blocking right from the Dashboard.",

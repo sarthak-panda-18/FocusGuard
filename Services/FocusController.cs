@@ -75,7 +75,8 @@ public sealed class FocusController
             PomodoroWorkMinutes: minutes,
             StartedBySchedule: startedBySchedule);
         await ApplyAsync(session);
-        ApplicationData.Current.LocalSettings.Values[SettingKey] = JsonSerializer.Serialize(session);
+        ApplicationData.Current.LocalSettings.Values[SettingKey] =
+            JsonSerializer.Serialize(session, FocusGuardJsonContext.Default.Session);
         SessionStateChanged?.Invoke();
     }
 
@@ -85,7 +86,7 @@ public sealed class FocusController
         if (ApplicationData.Current.LocalSettings.Values[SettingKey] is string json)
         {
             Session? saved = null;
-            try { saved = JsonSerializer.Deserialize<Session>(json); } catch { }
+            try { saved = JsonSerializer.Deserialize(json, FocusGuardJsonContext.Default.Session); } catch { }
 
             if (saved is not null)
             {
@@ -174,7 +175,7 @@ public sealed class FocusController
 
             if (s.IsPomodoro)
             {
-                var breakMins = Math.Clamp(s.PomodoroBreakMinutes, 1, 60);
+                var breakMins = Math.Clamp(s.PomodoroBreakMinutes, 1, 1440);
                 var now = DateTimeOffset.Now;
                 var breakSession = s with
                 {
@@ -184,7 +185,8 @@ public sealed class FocusController
                     IsBreakPhase = true
                 };
                 Current = breakSession;
-                ApplicationData.Current.LocalSettings.Values[SettingKey] = JsonSerializer.Serialize(breakSession);
+                ApplicationData.Current.LocalSettings.Values[SettingKey] =
+                    JsonSerializer.Serialize(breakSession, FocusGuardJsonContext.Default.Session);
                 ShowToast($"Focus complete! {streak}-day streak", $"Break started for {breakMins}m — next focus session starts automatically.");
                 SessionStateChanged?.Invoke();
                 return;
@@ -196,7 +198,7 @@ public sealed class FocusController
 
         // Break ended -> advance to next Pomodoro focus cycle automatically
         PlayBellChime();
-        var workMins = Math.Clamp(s.PomodoroWorkMinutes, 1, 180);
+        var workMins = Math.Clamp(s.PomodoroWorkMinutes, 1, 100_000);
         _ = StartNextPomodoroWorkAsync(workMins, s);
     }
 

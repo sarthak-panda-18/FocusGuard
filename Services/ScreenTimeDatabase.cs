@@ -173,7 +173,7 @@ public sealed class ScreenTimeDatabase
 
                 try
                 {
-                    var dict = JsonSerializer.Deserialize<Dictionary<string, double>>(File.ReadAllText(file));
+                    var dict = JsonSerializer.Deserialize(File.ReadAllText(file), FocusGuardJsonContext.Default.DictionaryStringDouble);
                     if (dict is null) continue;
 
                     foreach (var (proc, secs) in dict)
