@@ -29,6 +29,7 @@ public sealed class ScreenTimeTracker : IDisposable
     private DateTimeOffset _lastTickUtc = DateTimeOffset.UtcNow;
     private int _ticksSinceFlush;
     private bool _disposed;
+    private readonly object _flushGate = new();
 
     public bool IsLocked => _activity.IsSessionLocked;
     public bool IsSuspended => _activity.IsSystemSuspended;
@@ -59,16 +60,24 @@ public sealed class ScreenTimeTracker : IDisposable
     /// <summary>Call once per second from the background timer.</summary>
     public void Tick()
     {
+        if (Volatile.Read(ref _disposed))
+            return;
+
         var nowUtc = DateTimeOffset.UtcNow;
         var gapSeconds = (nowUtc - _lastTickUtc).TotalSeconds;
         _lastTickUtc = nowUtc;
 
         var nowLocal = DateTime.Now;
         var today = DateOnly.FromDateTime(nowLocal);
-        if (today != _currentDay)
+        bool dayChanged;
+        lock (_pendingGate)
+            dayChanged = today != _currentDay;
+
+        if (dayChanged)
         {
             Flush();
-            _currentDay = today;
+            lock (_pendingGate)
+                _currentDay = today;
             _db.PruneOlderThan(_settings.RetentionDays);
         }
 
@@ -105,48 +114,52 @@ public sealed class ScreenTimeTracker : IDisposable
 
     public void Flush()
     {
-        Dictionary<string, int> appsCopy;
-        Dictionary<int, int> hoursCopy;
-        List<AppMetadataUpdate> metaCopy;
-        Dictionary<string, (AppCategory Category, int Seconds)> sitesCopy;
-        DateOnly day;
-
-        lock (_pendingGate)
+        lock (_flushGate)
         {
-            if (_pendingApps.Count == 0 && _pendingHours.Count == 0 && _pendingSites.Count == 0)
-                return;
+            Dictionary<string, int> appsCopy;
+            Dictionary<int, int> hoursCopy;
+            List<AppMetadataUpdate> metaCopy;
+            Dictionary<string, (AppCategory Category, int Seconds)> sitesCopy;
+            DateOnly day;
 
-            day = _currentDay;
-            appsCopy = new Dictionary<string, int>(_pendingApps, StringComparer.OrdinalIgnoreCase);
-            hoursCopy = new Dictionary<int, int>(_pendingHours);
-            metaCopy = _pendingMeta.Values.ToList();
-            sitesCopy = new Dictionary<string, (AppCategory Category, int Seconds)>(_pendingSites, StringComparer.OrdinalIgnoreCase);
-
-            _pendingApps.Clear();
-            _pendingHours.Clear();
-            _pendingMeta.Clear();
-            _pendingSites.Clear();
-        }
-
-        try
-        {
-            _db.FlushBatch(day, appsCopy, hoursCopy, metaCopy, sitesCopy);
-            DataChanged?.Invoke();
-        }
-        catch
-        {
-            // Re-queue deltas if a transient DB error occurred so no seconds are dropped.
             lock (_pendingGate)
             {
-                if (day == _currentDay)
+                if (_pendingApps.Count == 0 && _pendingHours.Count == 0 && _pendingSites.Count == 0)
+                    return;
+
+                day = _currentDay;
+                appsCopy = new Dictionary<string, int>(_pendingApps, StringComparer.OrdinalIgnoreCase);
+                hoursCopy = new Dictionary<int, int>(_pendingHours);
+                metaCopy = _pendingMeta.Values.ToList();
+                sitesCopy = new Dictionary<string, (AppCategory Category, int Seconds)>(_pendingSites, StringComparer.OrdinalIgnoreCase);
+
+                _pendingApps.Clear();
+                _pendingHours.Clear();
+                _pendingMeta.Clear();
+                _pendingSites.Clear();
+            }
+
+            try
+            {
+                _db.FlushBatch(day, appsCopy, hoursCopy, metaCopy, sitesCopy);
+                DataChanged?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("ScreenTimeTracker.FlushBatch failed; re-queuing deltas.", ex);
+                // Re-queue deltas if a transient DB error occurred so no seconds are dropped.
+                lock (_pendingGate)
                 {
-                    foreach (var (k, v) in appsCopy) _pendingApps[k] = _pendingApps.GetValueOrDefault(k) + v;
-                    foreach (var (k, v) in hoursCopy) _pendingHours[k] = _pendingHours.GetValueOrDefault(k) + v;
-                    foreach (var m in metaCopy) _pendingMeta.TryAdd(m.ProcessName, m);
-                    foreach (var (d, s) in sitesCopy)
+                    if (day == _currentDay)
                     {
-                        var cur = _pendingSites.GetValueOrDefault(d);
-                        _pendingSites[d] = (s.Category, cur.Seconds + s.Seconds);
+                        foreach (var (k, v) in appsCopy) _pendingApps[k] = _pendingApps.GetValueOrDefault(k) + v;
+                        foreach (var (k, v) in hoursCopy) _pendingHours[k] = _pendingHours.GetValueOrDefault(k) + v;
+                        foreach (var m in metaCopy) _pendingMeta.TryAdd(m.ProcessName, m);
+                        foreach (var (d, s) in sitesCopy)
+                        {
+                            var cur = _pendingSites.GetValueOrDefault(d);
+                            _pendingSites[d] = (s.Category, cur.Seconds + s.Seconds);
+                        }
                     }
                 }
             }
@@ -289,13 +302,15 @@ public sealed class ScreenTimeTracker : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (Interlocked.Exchange(ref _disposedInt, 1) == 1) return;
         _disposed = true;
         _activity.StateChanged -= OnSystemActivityChanged;
         _activity.SessionUnlocked -= OnSessionUnlocked;
         Flush();
         _activity.Dispose();
     }
+
+    private int _disposedInt;
 
     private static double IdleSeconds()
     {

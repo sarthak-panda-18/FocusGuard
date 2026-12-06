@@ -1,41 +1,42 @@
-# FocusGuard
+# Focus-Guard
 
-Windows screen-time tracker and Focus Mode that blocks social media, adult and gambling sites, and distracting apps. Built with WinUI 3 / C# (.NET 8), packaged as MSIX for the Microsoft Store.
+Windows 10 & Windows 11 screen-time tracker and Focus Mode companion built with **WinUI 3 / C# (.NET 8)** and packaged as **MSIX** (`x64`, `x86`, `ARM64`) for the Microsoft Store (`v1.1.3.0`).
 
-## What it does
+- **Microsoft Store**: https://apps.microsoft.com/detail/9NT95FD2SQLJ
+- **Project Page**: https://sarthak-panda-18.github.io/FocusGuard/
 
-- **Focus Mode**: choose a length, pick categories, start. Blocking lifts automatically when the timer ends.
-- **Strict mode**: the Stop button is disabled until the timer ends. Sessions survive closing and reopening the app.
-- **Website blocking**: writes blocked domains to the Windows hosts file, so it applies in every browser. Lists come from the community StevenBlack hosts extensions (social, porn, gambling), refreshed with "Update blocklists", plus a small built-in list that works offline.
-- **App blocking**: closes listed apps (Discord, Telegram, WhatsApp, Steam and others) while focus is on. Edit the list in `Services/AppBlocker.cs`.
-- **Screen time**: counts time per foreground app, skips idle time (5+ minutes without input), and stores data only on the PC.
+## Features
 
-## Build and run
+- **Screen Time Dashboard**: Tracks active foreground apps and browser domains locally in SQLite (`focusguard.db`) with real site favicons, 7-day trend charts, hourly breakdowns, unlock counts, and CSV export.
+- **Focus Mode & Strict Mode**: Quick presets (`25m`, `45m`, `60m`, `90m`), custom durations, Pomodoro work/break cycles, daily Focus Streak, floating mini widget, and Strict Mode locking the Stop button until completion.
+- **Website & Category Blocking**: Works unelevated (`asInvoker`) via active browser tab guarding and community `StevenBlack/hosts` extensions (`social-only`, `porn-only`, `gambling-only`) plus offline seeds and custom rules.
+- **Study-Only YouTube**: 8-field subject catalog plus custom comma-separated topics that keep educational videos open while blocking YouTube Shorts, gaming, cartoons, and entertainment tabs.
+- **Distracting App Blocker & Wellness**: Closes selected distracting apps during Focus Mode and provides configurable 20-20-20 eye wellness reminders.
 
-1. Install Visual Studio 2022 with the **Windows application development** workload (includes WinUI 3 and Windows App SDK tooling).
-2. Open `FocusGuard.csproj`. Update the two NuGet packages to the latest stable versions.
-3. Run it. For website blocking, right-click the built app and choose **Run as administrator**.
+## Dependencies
 
-## Known limits (read before publishing)
+Referenced in `FocusGuard.csproj`:
+- `H.NotifyIcon.WinUI` (`2.3.2`)
+- `LiveChartsCore.SkiaSharpView.WinUI` (`2.2.0`)
+- `Microsoft.Data.Sqlite` (`8.0.11`)
+- `Microsoft.WindowsAppSDK` (`1.7.250606001`)
+- `Microsoft.Windows.SDK.BuildTools` (`10.0.26100.1742`)
 
-- **Administrator rights.** Editing the hosts file needs elevation, and a Store-packaged app cannot request it automatically. Today the user must start the app as administrator for website blocking. App blocking and screen time work without it. A more polished fix is a separate Windows service or a browser extension for the web-blocking part, which is the main item to add after this MVP.
-- **Bypasses.** Hosts-file blocking can be bypassed by a VPN, a proxy, or a browser that uses its own DNS settings. Strict mode stops the Stop button, not Task Manager. For tougher protection, add a local DNS filter or a Windows service with a Windows Filtering Platform rule.
-- **Blocklist accuracy.** Community lists miss new domains and may block some you want. Review them.
-- **Windows only.** Targets Windows 10 1809 and later on x64, x86 and ARM64. It does not run on macOS, phones or Xbox.
-- **Not compiled or tested.** This code was written without a Windows machine, so expect to fix small compile errors on first build.
+## Build & Verify (Windows)
 
-## Publishing to the Microsoft Store
+Requires **.NET 8 SDK**, **Visual Studio 2022** with the **Windows application development** workload, and **Windows App SDK 1.7**:
 
-1. Register a developer account at Partner Center (a one-time registration fee applies).
-2. Reserve the app name **FocusGuard** (or your own).
-3. Copy the identity values from Partner Center (Product management > Product identity) into `Package.appxmanifest`: `Identity Name`, `Publisher` and `PublisherDisplayName`.
-4. Replace the blue placeholder icons in `Assets/` with real artwork (Store logo, 44x44, 150x150, 310x150 and splash screen). Ideally add 300x300 or larger for the listing.
-5. In Visual Studio: right-click the project > **Publish > Create App Packages > Microsoft Store**, select x86, x64 and ARM64, and build the `.msixupload`.
-6. Run the **Windows App Certification Kit** on the package and fix anything it reports.
-7. In Partner Center create a submission: upload the package, add the description, screenshots, age rating questionnaire, and a **privacy policy URL** (say plainly that usage data stays on the device and nothing is uploaded).
-8. The `runFullTrust` capability is restricted. In the submission notes explain that it is needed to edit the hosts file for website blocking and to end user-selected distracting apps. Expect extra review for this.
-9. Submit and wait for certification, then fix any rejection reasons and resubmit.
+```powershell
+# Debug build
+dotnet build FocusGuard.csproj -c Debug -p:Platform=x64 -v minimal
 
-## Next steps
+# Trimmed Store MSIX packages (x64, x86, ARM64)
+msbuild FocusGuard.csproj /t:Restore /p:Configuration=Release /p:Platform=x64
+msbuild FocusGuard.csproj /t:Build /p:Configuration=Release /p:Platform=x64 /p:GenerateAppxPackageOnBuild=true /p:AppxBundle=Never /p:UapAppxPackageBuildMode=StoreUpload
+```
 
-Password-protected settings, schedules, per-app time limits, weekly reports, a custom block list editor, an "always block adult and gambling" mode, and a service-based blocker that removes the run-as-administrator step.
+## Privacy & Diagnostics
+
+- All usage metrics, cached app/site icons, preferences, and Focus logs remain strictly on-device inside `%LocalAppData%\...\LocalState`.
+- Non-fatal and unhandled diagnostic traces are written locally to `LocalState\logs\focusguard.log` (rotated at 512 KB) and never uploaded.
+- Network requests occur only on-device to fetch optional site favicons and refresh `StevenBlack/hosts` domain lists.

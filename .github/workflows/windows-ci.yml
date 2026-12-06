@@ -1,0 +1,29 @@
+name: Windows Build CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore & Build Debug (x64)
+        run: dotnet build FocusGuard.csproj -c Debug -p:Platform=x64 -v minimal
+
+      - name: Verify Release Trimmed Build (x64)
+        run: |
+          msbuild FocusGuard.csproj /t:Restore /p:Configuration=Release /p:Platform=x64 /v:minimal
+          msbuild FocusGuard.csproj /t:Build /p:Configuration=Release /p:Platform=x64 /p:GenerateAppxPackageOnBuild=false /v:minimal

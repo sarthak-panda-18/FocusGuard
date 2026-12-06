@@ -1,7 +1,10 @@
+using System.Runtime.InteropServices;
+using System.Security.Principal;
 using FocusGuard.Services;
 using H.NotifyIcon;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 
@@ -18,6 +21,8 @@ public partial class App : Application
     private bool _isExiting;
     private int _tickCount;
     private int _bgTickBusy;
+    private string? _pendingStartupNotice;
+    private bool _promptedStartupConsent;
 
     public static App CurrentApp => (App)Current;
     public AppServices Services => _services ?? throw new InvalidOperationException("Services not initialized.");
@@ -27,51 +32,96 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
-        UnhandledException += (_, e) => e.Handled = true;
+
+        UnhandledException += OnWinUiUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppLogger.Error("AppDomain unhandled exception.", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppLogger.Warn("Unobserved task exception.", e.Exception);
+            e.SetObserved();
+        };
+    }
+
+    private void OnWinUiUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        AppLogger.Error($"UI unhandled exception: {e.Message}", e.Exception);
+
+        // Only mark known recoverable framework glitches as handled after the main window is up.
+        if (_window is not null && e.Exception is OperationCanceledException or COMException)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        e.Handled = false;
     }
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _uiDispatcher = DispatcherQueue.GetForCurrentThread();
-        var activatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
-        var isStartupTask = activatedArgs.Kind == ExtendedActivationKind.StartupTask;
-
-        // Enforce single instance so StartupTask and user launches share one tray/DB owner.
-        var mainInstance = await AcquireOrRedirectSingleInstanceAsync(activatedArgs);
-        if (mainInstance is null)
+        try
         {
-            Exit();
-            return;
+            _uiDispatcher = DispatcherQueue.GetForCurrentThread();
+            var activatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
+            var isStartupTask = activatedArgs.Kind == ExtendedActivationKind.StartupTask;
+
+            // Enforce single instance so StartupTask and user launches share one tray/DB owner.
+            var mainInstance = await AcquireOrRedirectSingleInstanceAsync(activatedArgs);
+            if (mainInstance is null)
+            {
+                Exit();
+                return;
+            }
+            mainInstance.Activated += OnAppActivated;
+
+            try
+            {
+                AppNotificationManager.Default.Register();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("AppNotificationManager registration failed.", ex);
+            }
+
+            _services = new AppServices();
+
+            try
+            {
+                await _services.Focus.ResumeAsync();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("Failed to resume previous Focus session.", ex);
+                _pendingStartupNotice =
+                    "Focus-Guard could not restore your previous Focus Mode session after restart. " +
+                    "Check Settings or start a new session manually.";
+            }
+
+            _tray = new TrayIconService(
+                _services.Tracker,
+                _services.Focus,
+                ShowMainWindow,
+                () => SetFloatingWidgetVisible(!IsFloatingWidgetOpen),
+                ExitApplication);
+
+            if (_services.Settings.ShowFloatingWidget)
+                SetFloatingWidgetVisible(true);
+
+            // Threading timer keeps screen-time & Focus tracking active 100% independently of UI window state.
+            _backgroundTimer = new Timer(_ => OnBackgroundTick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+            // When Windows launches FocusGuard via uap5:StartupTask, stay in the tray silently.
+            if (!isStartupTask)
+                ShowMainWindow();
         }
-        mainInstance.Activated += OnAppActivated;
-
-        try { AppNotificationManager.Default.Register(); } catch { }
-
-        _services = new AppServices();
-        try { await _services.Focus.ResumeAsync(); } catch { }
-
-        _tray = new TrayIconService(
-            _services.Tracker,
-            _services.Focus,
-            ShowMainWindow,
-            () => SetFloatingWidgetVisible(!IsFloatingWidgetOpen),
-            ExitApplication);
-
-        if (_services.Settings.ShowFloatingWidget)
-            SetFloatingWidgetVisible(true);
-
-        if (!isStartupTask && !_services.Settings.HasInitializedStartup)
+        catch (Exception ex)
         {
-            _services.Settings.HasInitializedStartup = true;
-            try { await _services.Startup.SetEnabledAsync(true); } catch { }
+            AppLogger.Error("Fatal startup failure in OnLaunched.", ex);
+            ShowNativeAlert(
+                "Focus-Guard failed to start",
+                $"Focus-Guard ran into an unexpected startup error and needs to close.\n\n{ex.Message}\n\nLog: {AppLogger.LogFilePath}");
+            CleanupAndExit();
         }
-
-        // Threading timer keeps screen-time & Focus tracking active 100% independently of UI window state.
-        _backgroundTimer = new Timer(_ => OnBackgroundTick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-
-        // When Windows launches FocusGuard via uap5:StartupTask, stay in the tray silently.
-        if (!isStartupTask)
-            ShowMainWindow();
     }
 
     private static async Task<AppInstance?> AcquireOrRedirectSingleInstanceAsync(AppActivationArguments activatedArgs)
@@ -85,11 +135,32 @@ public partial class App : Application
         {
             await mainInstance.RedirectActivationToAsync(activatedArgs);
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore cross-privilege redirection errors if another instance owns the key.
+            AppLogger.Warn("Single-instance activation redirect failed (possible elevation mismatch).", ex);
+            if (IsRunningAsAdministrator())
+            {
+                ShowNativeAlert(
+                    "Focus-Guard Already Running",
+                    "Focus-Guard is already running in standard mode in the system tray.\n\n" +
+                    "Right-click the Focus-Guard tray icon and select Exit before launching as Administrator.");
+            }
         }
         return null;
+    }
+
+    private static bool IsRunningAsAdministrator()
+    {
+        try
+        {
+            using var identity = WindowsIdentity.GetCurrent();
+            var principal = new WindowsPrincipal(identity);
+            return principal.IsInRole(WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void OnAppActivated(object? sender, AppActivationArguments args)
@@ -124,7 +195,62 @@ public partial class App : Application
         _window.Show(disableEfficiencyMode: true);
         _window.Activate();
         _window.EnsureMaximized();
-        _uiDispatcher?.TryEnqueue(() => _window?.EnsureMaximized());
+        _uiDispatcher?.TryEnqueue(() =>
+        {
+            _window?.EnsureMaximized();
+            _ = ShowPendingPromptsAsync();
+        });
+    }
+
+    private async Task ShowPendingPromptsAsync()
+    {
+        if (_window?.Content?.XamlRoot is null || _services is null)
+            return;
+
+        if (_pendingStartupNotice is { } notice)
+        {
+            _pendingStartupNotice = null;
+            try
+            {
+                var dlg = new ContentDialog
+                {
+                    Title = "Session restore issue",
+                    Content = notice,
+                    CloseButtonText = "OK",
+                    XamlRoot = _window.Content.XamlRoot
+                };
+                await dlg.ShowAsync();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("Could not show startup notice dialog.", ex);
+            }
+        }
+
+        if (!_services.Settings.HasInitializedStartup && !_promptedStartupConsent)
+        {
+            _promptedStartupConsent = true;
+            _services.Settings.HasInitializedStartup = true;
+            try
+            {
+                var dlg = new ContentDialog
+                {
+                    Title = "Start Focus-Guard at sign-in?",
+                    Content = "Would you like Focus-Guard to launch quietly in the background tray when you sign in to Windows? You can change this anytime in Settings.",
+                    PrimaryButtonText = "Enable auto-start",
+                    CloseButtonText = "Not now",
+                    DefaultButton = ContentDialogButton.Primary,
+                    XamlRoot = _window.Content.XamlRoot
+                };
+                var res = await dlg.ShowAsync();
+                if (res == ContentDialogResult.Primary)
+                    await _services.Startup.SetEnabledAsync(true);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("Startup auto-launch consent or registration failed.", ex);
+            }
+        }
     }
 
     public bool IsFloatingWidgetOpen => _floatingWidget is not null;
@@ -155,14 +281,25 @@ public partial class App : Application
     {
         if (_isExiting) return;
         _isExiting = true;
+        CleanupAndExit();
+    }
 
-        _backgroundTimer?.Dispose();
+    private void CleanupAndExit()
+    {
+        var timer = _backgroundTimer;
         _backgroundTimer = null;
-        _services?.Tracker.Flush();
-        _tray?.Dispose();
-        _services?.Dispose();
-        _floatingWidget?.Close();
-        _window?.Close();
+        if (timer is not null)
+        {
+            using var drained = new ManualResetEvent(false);
+            if (timer.Dispose(drained))
+                drained.WaitOne(TimeSpan.FromSeconds(3));
+        }
+
+        try { _services?.Tracker.Flush(); } catch (Exception ex) { AppLogger.Warn("Flush failed during shutdown.", ex); }
+        try { _tray?.Dispose(); } catch (Exception ex) { AppLogger.Warn("Tray dispose failed during shutdown.", ex); }
+        try { _services?.Dispose(); } catch (Exception ex) { AppLogger.Warn("Services dispose failed during shutdown.", ex); }
+        try { _floatingWidget?.Close(); } catch { }
+        try { _window?.Close(); } catch { }
         Exit();
     }
 
@@ -183,9 +320,28 @@ public partial class App : Application
             if (++_tickCount % 5 == 0)
                 _uiDispatcher?.TryEnqueue(() => _tray?.UpdateStatus());
         }
+        catch (Exception ex)
+        {
+            AppLogger.Error("Unhandled exception in OnBackgroundTick.", ex);
+        }
         finally
         {
             Interlocked.Exchange(ref _bgTickBusy, 0);
         }
     }
+
+    private static void ShowNativeAlert(string title, string message)
+    {
+        try
+        {
+            MessageBoxW(IntPtr.Zero, message, title, 0x00000010 | 0x00010000);
+        }
+        catch
+        {
+            // Alert fallback should never throw.
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 }
