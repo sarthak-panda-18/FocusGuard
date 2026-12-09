@@ -20,7 +20,11 @@ public sealed record Session(
     int PomodoroBreakMinutes = 5,
     int PomodoroWorkMinutes = 25,
     bool StartedBySchedule = false,
-    bool StudyYouTubeOnly = false);
+    bool StudyYouTubeOnly = false,
+    bool IsPaused = false,
+    int PausedRemainingSeconds = 0,
+    bool IsEmergencyBreak = false,
+    int EmergencyReturnRemainingSeconds = 0);
 
 /// <summary>Owns focus sessions, custom/category blocks, Pomodoro cycles, daily schedules, and Focus Streaks.</summary>
 public sealed class FocusController
@@ -41,7 +45,7 @@ public sealed class FocusController
     public Session? Current { get; private set; }
     public bool HostsBlockingActive { get; private set; }
 
-    public bool IsActive => Current is { } s && s.EndsAt > DateTimeOffset.Now;
+    public bool IsActive => Current is { } s && (s.IsPaused || s.EndsAt > DateTimeOffset.Now);
 
     /// <summary>Raised when a focus work session finishes cleanly without being stopped early; carries updated streak days.</summary>
     public event Action<int>? SessionCompleted;
@@ -93,9 +97,16 @@ public sealed class FocusController
 
             if (saved is not null)
             {
-                if (saved.EndsAt > DateTimeOffset.Now)
+                if (saved.IsPaused || saved.EndsAt > DateTimeOffset.Now)
                 {
                     await ApplyAsync(saved);
+                    return;
+                }
+
+                if (saved.IsEmergencyBreak)
+                {
+                    Current = saved;
+                    await ResumeFromEmergencyAsync();
                     return;
                 }
 
@@ -133,14 +144,107 @@ public sealed class FocusController
 
     public void Tick()
     {
-        if (Current is { } s && s.EndsAt <= DateTimeOffset.Now)
+        if (Current is { } s)
         {
-            CompleteOrAdvancePhase(s);
+            if (s.IsPaused)
+                return;
+
+            if (s.EndsAt <= DateTimeOffset.Now)
+            {
+                if (s.IsEmergencyBreak)
+                {
+                    _ = ResumeFromEmergencyAsync();
+                    return;
+                }
+                CompleteOrAdvancePhase(s);
+            }
             return;
         }
 
         if (!IsActive)
             CheckDailySchedule();
+    }
+
+    public void Pause()
+    {
+        if (Current is not { IsPaused: false, Strict: false, IsBreakPhase: false } s)
+            return;
+
+        var remainSec = Math.Max(1, (int)Math.Ceiling((s.EndsAt - DateTimeOffset.Now).TotalSeconds));
+        _apps.Stop();
+        _browserGuard.Stop();
+        HostsBlockingActive = false;
+        try { _hosts.Clear(); } catch { }
+
+        var paused = s with { IsPaused = true, PausedRemainingSeconds = remainSec };
+        Current = paused;
+        ApplicationData.Current.LocalSettings.Values[SettingKey] =
+            JsonSerializer.Serialize(paused, FocusGuardJsonContext.Default.Session);
+        SessionStateChanged?.Invoke();
+    }
+
+    public async Task ResumePausedAsync()
+    {
+        if (Current is not { IsPaused: true } s)
+            return;
+
+        var now = DateTimeOffset.Now;
+        var resumed = s with
+        {
+            IsPaused = false,
+            PausedRemainingSeconds = 0,
+            EndsAt = now.AddSeconds(Math.Max(1, s.PausedRemainingSeconds))
+        };
+        await ApplyAsync(resumed);
+        ApplicationData.Current.LocalSettings.Values[SettingKey] =
+            JsonSerializer.Serialize(resumed, FocusGuardJsonContext.Default.Session);
+        SessionStateChanged?.Invoke();
+    }
+
+    public void StartEmergencyBreak()
+    {
+        if (Current is not { Strict: true, IsBreakPhase: false, IsEmergencyBreak: false } s)
+            return;
+
+        var remainSec = Math.Max(1, (int)Math.Ceiling((s.EndsAt - DateTimeOffset.Now).TotalSeconds));
+        _apps.Stop();
+        _browserGuard.Stop();
+        HostsBlockingActive = false;
+        try { _hosts.Clear(); } catch { }
+
+        var emergency = s with
+        {
+            IsEmergencyBreak = true,
+            EmergencyReturnRemainingSeconds = remainSec,
+            EndsAt = DateTimeOffset.Now.AddMinutes(5),
+            PlannedMinutes = 5
+        };
+        Current = emergency;
+        ApplicationData.Current.LocalSettings.Values[SettingKey] =
+            JsonSerializer.Serialize(emergency, FocusGuardJsonContext.Default.Session);
+        ShowToast("Emergency 5m break started", "Blocks paused for 5 minutes — Strict Mode will resume automatically.");
+        SessionStateChanged?.Invoke();
+    }
+
+    public async Task ResumeFromEmergencyAsync()
+    {
+        if (Current is not { IsEmergencyBreak: true } s)
+            return;
+
+        var now = DateTimeOffset.Now;
+        var remainSec = Math.Max(1, s.EmergencyReturnRemainingSeconds);
+        var resumed = s with
+        {
+            IsEmergencyBreak = false,
+            EmergencyReturnRemainingSeconds = 0,
+            PlannedMinutes = s.PomodoroWorkMinutes,
+            EndsAt = now.AddSeconds(remainSec)
+        };
+        await ApplyAsync(resumed);
+        ApplicationData.Current.LocalSettings.Values[SettingKey] =
+            JsonSerializer.Serialize(resumed, FocusGuardJsonContext.Default.Session);
+        ShowToast("Strict Mode resumed", "Emergency break ended — distracting apps and websites are locked again.");
+        SessionStateChanged?.Invoke();
     }
 
     /// <summary>Stops an active session early without awarding streak credit.</summary>
@@ -326,7 +430,7 @@ public sealed class FocusController
 
     private async Task ApplyAsync(Session s)
     {
-        if (s.IsBreakPhase)
+        if (s.IsBreakPhase || s.IsPaused || s.IsEmergencyBreak)
         {
             _apps.Stop();
             _browserGuard.Stop();
@@ -338,8 +442,9 @@ public sealed class FocusController
 
         var customDomains = _settings?.GetCustomDomainList() ?? [];
         var customApps = _settings?.GetCustomAppList() ?? [];
+        var blockFullYouTube = s.BlockApps && !s.StudyYouTubeOnly;
 
-        if (s.Categories.Length > 0 || customDomains.Length > 0 || s.StudyYouTubeOnly)
+        if (s.Categories.Length > 0 || s.BlockApps || customDomains.Length > 0 || s.StudyYouTubeOnly)
         {
             _customSiteGuard.Stop();
             var isAdmin = HostsBlocker.IsAdministrator();
@@ -347,8 +452,14 @@ public sealed class FocusController
                 ? await Lists.GetDomainsAsync(s.Categories, includeCachedLists: isAdmin)
                 : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            var distractingDomains = s.BlockApps
+                ? BlocklistService.GetDistractingAppDomains(includeYouTube: blockFullYouTube)
+                : Array.Empty<string>();
+            foreach (var d in distractingDomains)
+                domains.Add(d);
+
             var seedDomainList = s.Categories.SelectMany(BlocklistService.GetSeedDomains);
-            var customKeywords = BuildDomainKeywords(customDomains.Concat(seedDomainList));
+            var customKeywords = BuildDomainKeywords(customDomains.Concat(seedDomainList).Concat(distractingDomains));
             foreach (var d in customDomains)
                 domains.Add(d);
 
@@ -378,7 +489,7 @@ public sealed class FocusController
 
         var blockBetting = s.Categories.Contains(Category.Gambling);
         if (s.BlockApps || blockBetting || customApps.Length > 0)
-            _apps.Start(s.BlockApps, blockBetting, customApps);
+            _apps.Start(s.BlockApps, blockBetting, customApps, blockFullYouTube);
         else
             _apps.Stop();
 

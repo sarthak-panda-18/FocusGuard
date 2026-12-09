@@ -32,7 +32,7 @@ public sealed class BrowserGuardService : IDisposable
         [Category.Social] =
         [
             "facebook", "instagram", "tiktok", "reddit", "twitter", "snapchat", "threads",
-            "pinterest", "9gag", "twitch", "bluesky", "whatsapp", "messenger", "telegram", "discord",
+            "pinterest", "9gag", "twitch", "bluesky", "whatsapp", "messenger", "telegram",
             "instagram.com", "whatsapp.com"
         ],
         [Category.Gambling] =
@@ -155,6 +155,9 @@ public sealed class BrowserGuardService : IDisposable
             }
 
             var fg = GetForegroundWindow();
+            nint strictVerifyHwnd = IntPtr.Zero;
+            var backgroundCloses = new List<nint>();
+
             EnumWindows((hwnd, _) =>
             {
                 if (!IsWindowVisible(hwnd)) return true;
@@ -192,20 +195,32 @@ public sealed class BrowserGuardService : IDisposable
                         _lastSentTickMs = nowMs;
                         SendCtrlW();
                         if (strict)
-                        {
-                            Thread.Sleep(150);
-                            if (MatchesBlockedContent(ReadWindowTitle(hwnd), keywords, studyYouTubeOnly, studyTopics))
-                                PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
-                        }
+                            strictVerifyHwnd = hwnd;
                     }
                     else if (strict)
                     {
-                        PostMessageW(hwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                        backgroundCloses.Add(hwnd);
                     }
                 }
 
                 return true;
             }, IntPtr.Zero);
+
+            foreach (var bgHwnd in backgroundCloses)
+                PostMessageW(bgHwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+
+            if (strictVerifyHwnd != IntPtr.Zero)
+            {
+                _ = Task.Delay(150).ContinueWith(_ =>
+                {
+                    try
+                    {
+                        if (MatchesBlockedContent(ReadWindowTitle(strictVerifyHwnd), keywords, studyYouTubeOnly, studyTopics))
+                            PostMessageW(strictVerifyHwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+                    }
+                    catch { }
+                });
+            }
         }
         catch { /* ignore transient window enumeration errors */ }
         finally
@@ -214,8 +229,21 @@ public sealed class BrowserGuardService : IDisposable
         }
     }
 
+    private static readonly string[] StudySafeSiteIndicators =
+    [
+        "linkedin", "github", "leetcode", "stackoverflow", "stack overflow", "coursera",
+        "udemy", "edx.org", "khan academy", "khanacademy", "geeksforgeeks", "w3schools",
+        "google scholar", "scholar.google", "wikipedia", "notion.so", "docs.google", "nptel"
+    ];
+
     private bool MatchesBlockedContent(string title, string[] keywords, bool studyYouTubeOnly, string[] studyTopics)
     {
+        // Keep study-safe professional/coding/learning platforms accessible unless explicit Adult/Gambling terms appear.
+        var isAdultOrGambling = TitleKeywords[Category.Adult].Any(k => ContainsWholeTokenOrDomain(title, k)) ||
+                                TitleKeywords[Category.Gambling].Any(k => ContainsWholeTokenOrDomain(title, k));
+        if (!isAdultOrGambling && StudySafeSiteIndicators.Any(s => title.Contains(s, StringComparison.OrdinalIgnoreCase)))
+            return false;
+
         foreach (var kw in keywords)
         {
             if (ContainsWholeTokenOrDomain(title, kw))

@@ -111,6 +111,17 @@
                                             HorizontalAlignment="Stretch" Height="46" CornerRadius="12"
                                             FontSize="15" FontWeight="Bold" />
 
+                                    <Button x:Name="SecondaryFocusButton"
+                                            Content="{x:Bind ViewModel.SecondaryButtonText, Mode=OneWay}"
+                                            Visibility="{x:Bind ViewModel.SecondaryButtonVisibility, Mode=OneWay}"
+                                            Click="OnSecondaryFocusClick"
+                                            Background="{ThemeResource SubtleSurfaceBrush}"
+                                            BorderBrush="{ThemeResource HeroBorderBrush}"
+                                            BorderThickness="1"
+                                            Foreground="{ThemeResource PrimaryTextBrush}"
+                                            HorizontalAlignment="Stretch" Height="40" CornerRadius="10"
+                                            FontWeight="SemiBold" />
+
                                     <Button Content="Update blocklists"
                                             IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
                                             Click="OnRefreshListsClick"
@@ -277,7 +288,7 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Text="Social media" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="Instagram, WhatsApp, TikTok, Reddit, Discord" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="Instagram, WhatsApp, TikTok, Reddit" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </Grid>
                                     </ToggleButton>
@@ -334,7 +345,7 @@
                                             </Border>
                                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                 <TextBlock Text="Distracting apps" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="Discord, Steam, Spotify, etc." FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="Discord, YouTube, Steam, Spotify, etc." FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </Grid>
                                     </ToggleButton>

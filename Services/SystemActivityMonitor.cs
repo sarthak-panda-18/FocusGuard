@@ -10,6 +10,8 @@ public sealed class SystemActivityMonitor : IDisposable
 {
     private const int WM_WTSSESSION_CHANGE = 0x02B1;
     private const int WM_POWERBROADCAST = 0x0218;
+    private const int WM_QUERYENDSESSION = 0x0011;
+    private const int WM_ENDSESSION = 0x0016;
     private const int WTS_SESSION_LOCK = 0x7;
     private const int WTS_SESSION_UNLOCK = 0x8;
     private const int PBT_APMSUSPEND = 0x0004;
@@ -28,6 +30,7 @@ public sealed class SystemActivityMonitor : IDisposable
 
     public event Action? StateChanged;
     public event Action? SessionUnlocked;
+    public event Action? SessionEnding;
 
     public SystemActivityMonitor()
     {
@@ -81,6 +84,10 @@ public sealed class SystemActivityMonitor : IDisposable
                 IsSystemSuspended = false;
                 StateChanged?.Invoke();
             }
+        }
+        else if (msg == WM_QUERYENDSESSION || (msg == WM_ENDSESSION && wParam != IntPtr.Zero))
+        {
+            SessionEnding?.Invoke();
         }
 
         return DefWindowProcW(hwnd, msg, wParam, lParam);

@@ -23,8 +23,8 @@ public sealed class BlocklistService
         [
             "facebook.com", "m.facebook.com", "fb.com", "instagram.com", "twitter.com", "x.com",
             "tiktok.com", "m.tiktok.com", "snapchat.com", "reddit.com", "old.reddit.com", "new.reddit.com",
-            "pinterest.com", "tumblr.com", "discord.com", "discordapp.com", "web.whatsapp.com",
-            "web.telegram.org", "t.me", "linkedin.com", "threads.net", "9gag.com", "twitch.tv", "bsky.app"
+            "pinterest.com", "tumblr.com", "web.whatsapp.com",
+            "web.telegram.org", "t.me", "threads.net", "9gag.com", "twitch.tv", "bsky.app"
         ],
         [Category.Adult] =
         [
@@ -71,6 +71,41 @@ public sealed class BlocklistService
         return client;
     }
 
+    private static readonly string[] DiscordDomains =
+    [
+        "discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com", "cdn.discordapp.com"
+    ];
+
+    private static readonly string[] YouTubeDomains =
+    [
+        "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "youtube-nocookie.com"
+    ];
+
+    private static readonly HashSet<string> StudySafeDomains = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "linkedin.com", "www.linkedin.com", "static.licdn.com",
+        "github.com", "gist.github.com", "leetcode.com", "stackoverflow.com", "stackexchange.com",
+        "coursera.org", "udemy.com", "edx.org", "khanacademy.org", "geeksforgeeks.org",
+        "w3schools.com", "scholar.google.com", "wikipedia.org", "en.wikipedia.org",
+        "notion.so", "docs.google.com", "drive.google.com", "nptel.ac.in"
+    };
+
+    public static IReadOnlyList<string> GetDistractingAppDomains(bool includeYouTube) =>
+        includeYouTube ? [.. DiscordDomains, .. YouTubeDomains] : DiscordDomains;
+
+    public static bool IsStudySafeDomain(string domain)
+    {
+        var clean = domain.Trim().TrimStart('.');
+        while (clean.Contains('.'))
+        {
+            if (StudySafeDomains.Contains(clean)) return true;
+            var dot = clean.IndexOf('.');
+            if (dot < 0 || dot + 1 >= clean.Length) break;
+            clean = clean[(dot + 1)..];
+        }
+        return false;
+    }
+
     public static IReadOnlyList<string> GetSeedDomains(Category cat) => Seed[cat];
 
     private static string PathFor(Category c) =>
@@ -101,8 +136,11 @@ public sealed class BlocklistService
             {
                 foreach (var d in await File.ReadAllLinesAsync(path))
                 {
-                    if (!string.IsNullOrWhiteSpace(d))
-                        result.Add(d);
+                    if (string.IsNullOrWhiteSpace(d)) continue;
+                    if (IsStudySafeDomain(d)) continue;
+                    if (cat == Category.Social && Array.Exists(DiscordDomains, x => d.Equals(x, StringComparison.OrdinalIgnoreCase) || d.EndsWith("." + x, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    result.Add(d);
                 }
             }
         }

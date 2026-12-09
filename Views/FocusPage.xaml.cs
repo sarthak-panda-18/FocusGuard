@@ -21,11 +21,14 @@ public sealed partial class FocusPage : Page
         InitializeComponent();
     }
 
+    private bool _isActive;
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
         if (e.Parameter is not AppServices services) return;
 
+        _isActive = true;
         _services = services;
         ViewModel = new FocusViewModel(services);
         Bindings.Update();
@@ -35,13 +38,19 @@ public sealed partial class FocusPage : Page
 
         _timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(1);
-        _timer.Tick += (_, _) => ViewModel.RefreshState();
+        _timer.Tick += (_, _) =>
+        {
+            if (!_isActive || !(App.CurrentApp.MainWindowInstance?.AppWindow.IsVisible ?? false))
+                return;
+            ViewModel.RefreshState();
+        };
         _timer.Start();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        _isActive = false;
         if (_services is not null)
         {
             _services.Focus.SessionCompleted -= OnFocusSessionCompleted;
@@ -50,12 +59,17 @@ public sealed partial class FocusPage : Page
         _timer?.Stop();
     }
 
-    private void OnFocusStateChanged() => DispatcherQueue.TryEnqueue(() => ViewModel.RefreshState());
+    private void OnFocusStateChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_isActive)
+            ViewModel.RefreshState();
+    });
 
     private void OnFocusSessionCompleted(int _)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (!_isActive) return;
             ViewModel.RefreshState();
             ViewModel.RefreshStreak();
         });
@@ -86,6 +100,9 @@ public sealed partial class FocusPage : Page
             ViewModel.CustomMinutesText = CustomMinutesBox.Text;
         await ViewModel.ToggleFocusAsync();
     }
+
+    private async void OnSecondaryFocusClick(object sender, RoutedEventArgs e) =>
+        await ViewModel.SecondaryActionAsync();
 
     private async void OnRefreshListsClick(object sender, RoutedEventArgs e) =>
         await ViewModel.RefreshBlocklistsAsync();

@@ -32,6 +32,8 @@ public sealed class FocusViewModel : ObservableObject
     private string _countdownSubtext = "Session duration";
     private double _progressPercent = 100;
     private string _primaryButtonText = "Start focus";
+    private string _secondaryButtonText = "Pause";
+    private Microsoft.UI.Xaml.Visibility _secondaryButtonVisibility = Microsoft.UI.Xaml.Visibility.Collapsed;
     private string _messageText = string.Empty;
     private string _streakCountText = "0 days streak";
     private string _streakMetaText = "Best: 0d • 0 completed";
@@ -421,7 +423,10 @@ public sealed class FocusViewModel : ObservableObject
     }
 
     public bool CanEditSettings => !_isActive && !_isBusy;
-    public bool CanClickPrimary => !_isBusy && (!_isActive || !(_services.Focus.Current?.Strict ?? false));
+    public bool CanClickPrimary => !_isBusy &&
+        (!_isActive ||
+         !(_services.Focus.Current?.Strict ?? false) ||
+         (_services.Focus.Current?.IsEmergencyBreak ?? false));
 
     public bool IsBusy
     {
@@ -441,6 +446,8 @@ public sealed class FocusViewModel : ObservableObject
     public string CountdownSubtext { get => _countdownSubtext; private set => SetProperty(ref _countdownSubtext, value); }
     public double ProgressPercent { get => _progressPercent; private set => SetProperty(ref _progressPercent, value); }
     public string PrimaryButtonText { get => _primaryButtonText; private set => SetProperty(ref _primaryButtonText, value); }
+    public string SecondaryButtonText { get => _secondaryButtonText; private set => SetProperty(ref _secondaryButtonText, value); }
+    public Microsoft.UI.Xaml.Visibility SecondaryButtonVisibility { get => _secondaryButtonVisibility; private set => SetProperty(ref _secondaryButtonVisibility, value); }
     public string MessageText { get => _messageText; private set => SetProperty(ref _messageText, value); }
     public string StreakCountText { get => _streakCountText; private set => SetProperty(ref _streakCountText, value); }
     public string StreakMetaText { get => _streakMetaText; private set => SetProperty(ref _streakMetaText, value); }
@@ -469,24 +476,50 @@ public sealed class FocusViewModel : ObservableObject
 
         if (active && _services.Focus.Current is { } session)
         {
-            var left = session.EndsAt - DateTimeOffset.Now;
+            var left = session.IsPaused
+                ? TimeSpan.FromSeconds(Math.Max(0, session.PausedRemainingSeconds))
+                : session.EndsAt - DateTimeOffset.Now;
             if (left < TimeSpan.Zero) left = TimeSpan.Zero;
 
-            StatusTitle = session.IsBreakPhase
-                ? "Pomodoro break"
-                : session.Strict ? "Focus mode ON (Strict)" : "Focus mode ON";
-            CountdownText = FormatTime(left);
-            CountdownSubtext = session.IsBreakPhase
-                ? $"Focus resumes at {session.EndsAt.LocalDateTime:t}"
-                : session.IsPomodoro
+            if (session.IsPaused)
+            {
+                StatusTitle = "Focus paused";
+                CountdownSubtext = "Paused — blocks lifted";
+                PrimaryButtonText = "Stop focus";
+                SecondaryButtonText = "Resume";
+                SecondaryButtonVisibility = Microsoft.UI.Xaml.Visibility.Visible;
+            }
+            else if (session.IsEmergencyBreak)
+            {
+                StatusTitle = "Emergency break (5m)";
+                CountdownSubtext = $"Strict resumes at {session.EndsAt.LocalDateTime:t}";
+                PrimaryButtonText = "Resume strict now";
+                SecondaryButtonVisibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+            }
+            else if (session.IsBreakPhase)
+            {
+                StatusTitle = "Pomodoro break";
+                CountdownSubtext = $"Focus resumes at {session.EndsAt.LocalDateTime:t}";
+                PrimaryButtonText = session.Strict ? "Strict mode active" : "Stop focus";
+                SecondaryButtonVisibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+            }
+            else
+            {
+                StatusTitle = session.Strict ? "Focus mode ON (Strict)" : "Focus mode ON";
+                CountdownSubtext = session.IsPomodoro
                     ? $"Break at {session.EndsAt.LocalDateTime:t}"
                     : $"Ends at {session.EndsAt.LocalDateTime:t}";
+                PrimaryButtonText = session.Strict ? "Strict mode active" : "Stop focus";
+                SecondaryButtonText = session.Strict ? "Emergency break (5m)" : "Pause";
+                SecondaryButtonVisibility = Microsoft.UI.Xaml.Visibility.Visible;
+            }
+
+            CountdownText = FormatTime(left);
 
             if (_sessionTotalSeconds < left.TotalSeconds)
                 _sessionTotalSeconds = Math.Max(60, (int)Math.Ceiling(left.TotalSeconds));
 
             ProgressPercent = Math.Clamp(left.TotalSeconds * 100.0 / Math.Max(1, _sessionTotalSeconds), 0, 100);
-            PrimaryButtonText = session.Strict ? "Strict mode active" : "Stop focus";
         }
         else
         {
@@ -496,6 +529,7 @@ public sealed class FocusViewModel : ObservableObject
             CountdownSubtext = _pomodoroEnabled ? $"Work phase ({_pomodoroBreakText}m break next)" : "Session duration";
             ProgressPercent = 100;
             PrimaryButtonText = "Start focus";
+            SecondaryButtonVisibility = Microsoft.UI.Xaml.Visibility.Collapsed;
         }
 
         OnPropertyChanged(nameof(CanClickPrimary));
@@ -505,9 +539,26 @@ public sealed class FocusViewModel : ObservableObject
     {
         MessageText = string.Empty;
 
-        if (_services.Focus.IsActive)
+        if (_services.Focus.IsActive && _services.Focus.Current is { } current)
         {
-            if (_services.Focus.Current!.Strict) return;
+            if (current.IsEmergencyBreak)
+            {
+                IsBusy = true;
+                try
+                {
+                    await _services.Focus.ResumeFromEmergencyAsync();
+                    if (_services.Focus.Current is { } resumed)
+                        MessageText = BuildActiveSessionMessage(resumed);
+                }
+                finally
+                {
+                    IsBusy = false;
+                    RefreshState();
+                }
+                return;
+            }
+
+            if (current.Strict) return;
             _services.Focus.Stop();
             RefreshState();
             return;
@@ -563,6 +614,45 @@ public sealed class FocusViewModel : ObservableObject
         return activeItems.Count == 0
             ? "Focus timer running — no site or app blockers selected."
             : "Blocking active: " + string.Join(", ", activeItems) + ".";
+    }
+
+    public async Task SecondaryActionAsync()
+    {
+        if (!_services.Focus.IsActive || _services.Focus.Current is not { } current || current.IsBreakPhase)
+            return;
+
+        if (current.Strict)
+        {
+            if (!current.IsEmergencyBreak)
+            {
+                _services.Focus.StartEmergencyBreak();
+                MessageText = "Emergency 5m break active — Strict Mode auto-resumes in 5 minutes.";
+                RefreshState();
+            }
+            return;
+        }
+
+        if (current.IsPaused)
+        {
+            IsBusy = true;
+            try
+            {
+                await _services.Focus.ResumePausedAsync();
+                if (_services.Focus.Current is { } active)
+                    MessageText = BuildActiveSessionMessage(active);
+            }
+            finally
+            {
+                IsBusy = false;
+                RefreshState();
+            }
+        }
+        else
+        {
+            _services.Focus.Pause();
+            MessageText = "Session paused — blocks lifted until you click Resume.";
+            RefreshState();
+        }
     }
 
     public async Task RefreshBlocklistsAsync()

@@ -18,6 +18,9 @@ public sealed class TrayIconService : IDisposable
     private readonly Action _toggleWidget;
     private readonly Action _exitApp;
     private System.Drawing.Icon? _icon;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _retryTimer;
+    private int _createAttempts;
+    private bool _created;
     private bool _disposed;
 
     public TrayIconService(
@@ -75,17 +78,54 @@ public sealed class TrayIconService : IDisposable
         if (_icon is not null)
             _trayIcon.Icon = _icon;
 
-        _trayIcon.ForceCreate(enablesEfficiencyMode: false);
-        UpdateStatus();
+        TryCreateIconWithRetry();
+    }
+
+    private void TryCreateIconWithRetry()
+    {
+        if (_disposed || _created) return;
+
+        try
+        {
+            _trayIcon.ForceCreate(enablesEfficiencyMode: false);
+            _created = true;
+            if (_createAttempts > 0)
+                AppLogger.Info($"TrayIcon created cleanly on retry #{_createAttempts}.");
+            _retryTimer?.Stop();
+            _retryTimer = null;
+            UpdateStatus();
+        }
+        catch (Exception ex)
+        {
+            if (_createAttempts == 0)
+                AppLogger.Warn("TrayIcon creation deferred (Explorer taskbar may still be starting).", ex);
+
+            if (++_createAttempts >= 15)
+                return;
+
+            if (_retryTimer is null && Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread() is { } dq)
+            {
+                _retryTimer = dq.CreateTimer();
+                _retryTimer.Interval = TimeSpan.FromSeconds(2);
+                _retryTimer.Tick += (_, _) => TryCreateIconWithRetry();
+                _retryTimer.Start();
+            }
+        }
     }
 
     public void UpdateStatus()
     {
-        if (_disposed) return;
+        if (_disposed || !_created) return;
 
         var today = DateOnly.FromDateTime(DateTime.Now);
         var total = ScreenTimeDatabase.FormatDuration(_tracker.GetTotalSeconds(today));
-        var state = _focus.IsActive ? "Focus ON" : "Tracking";
+        var state = _focus.IsActive
+            ? (_focus.Current?.IsPaused == true
+                ? "Paused"
+                : _focus.Current?.IsEmergencyBreak == true
+                    ? "Emergency 5m"
+                    : "Focus ON")
+            : "Tracking";
         _trayIcon.ToolTipText = $"FocusGuard ({state}) — Today: {total}";
     }
 
@@ -93,7 +133,12 @@ public sealed class TrayIconService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _trayIcon.Dispose();
+        _retryTimer?.Stop();
+        _retryTimer = null;
+        if (_created)
+        {
+            try { _trayIcon.Dispose(); } catch { }
+        }
         _icon?.Dispose();
     }
 }

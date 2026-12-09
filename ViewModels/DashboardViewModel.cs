@@ -6,7 +6,6 @@ using LiveChartsCore;
 using LiveChartsCore.Kernel.Sketches;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
-using LiveChartsCore.SkiaSharpView.Painting.ImageFilters;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -195,14 +194,39 @@ public sealed class DashboardViewModel : ObservableObject
 
     private static readonly HttpClient FaviconHttp = CreateFaviconClient();
     private static readonly ConcurrentDictionary<string, byte> PendingFavicons = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, byte> FailedFavicons = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly SemaphoreSlim FaviconFetchGate = new(2, 2);
 
     private readonly AppServices _services;
     private readonly DispatcherQueue? _dispatcher = DispatcherQueue.GetForCurrentThread();
     private readonly Dictionary<string, ImageSource?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
+    private int _pendingRefresh;
+    private int _refreshRunning;
+    private volatile bool _isDisposed;
+    private string _lastWeeklySignature = string.Empty;
+    private string _lastCategorySignature = string.Empty;
+
+    private sealed record DashboardSnapshot(
+        DateOnly Today,
+        DateOnly SelectedDate,
+        bool IsLocked,
+        bool IsDark,
+        int GoalMinutes,
+        string EyeBreakStatusText,
+        bool EyeBreakEnabled,
+        List<AppUsageRecord> DailyApps,
+        int PrevTotalSeconds,
+        int UnlocksCount,
+        List<SiteUsageRecord> Sites,
+        HashSet<string> BlockedDomains,
+        int[] HourlyHours,
+        List<DailyTotal>? WeeklyTotals,
+        List<CategoryTotal>? CategoryTotals,
+        FocusStreakStats? StreakStats);
 
     private static HttpClient CreateFaviconClient()
     {
-        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
         c.DefaultRequestHeaders.UserAgent.ParseAdd("FocusGuard/1.1");
         return c;
     }
@@ -459,7 +483,12 @@ public sealed class DashboardViewModel : ObservableObject
     public DashboardViewModel(AppServices services)
     {
         _services = services;
-        Refresh();
+        _ = RefreshAsync(includeCharts: true);
+    }
+
+    public void Dispose()
+    {
+        _isDisposed = true;
     }
 
     public void SelectDayByChartIndex(int index)
@@ -489,19 +518,202 @@ public sealed class DashboardViewModel : ObservableObject
     public void Refresh()
     {
         _cachedPrevDate = DateOnly.MinValue;
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        var dailyApps = RefreshSummaryAndLists(today);
-        var selectedTotal = dailyApps.Sum(x => x.Seconds);
-        RefreshWeeklyChart(today);
-        RefreshCategories(selectedTotal);
-        RefreshStreak(today);
+        _ = RefreshAsync(includeCharts: true);
     }
 
-    public void RefreshStreakOnly() => RefreshStreak(DateOnly.FromDateTime(DateTime.Now));
-
-    private void RefreshStreak(DateOnly today)
+    public void RefreshStreakOnly()
     {
-        var stats = _services.Database.GetFocusStreakStats(today, 28);
+        if (_isDisposed) return;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var isDark = _services.Theme.IsDark;
+        _ = Task.Run(() =>
+        {
+            if (_isDisposed) return;
+            try
+            {
+                var stats = _services.Database.GetFocusStreakStats(today, 28);
+                _dispatcher?.TryEnqueue(() =>
+                {
+                    if (!_isDisposed)
+                        ApplyStreakStats(stats, today, isDark);
+                });
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("Streak refresh failed.", ex);
+            }
+        });
+    }
+
+    /// <summary>Updates live second-by-second counters without re-animating LiveCharts2 controls.</summary>
+    public void RefreshLiveStats()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (_selectedDate == today)
+            _ = RefreshAsync(includeCharts: false);
+    }
+
+    private Task RefreshAsync(bool includeCharts)
+    {
+        if (_isDisposed) return Task.CompletedTask;
+
+        var requested = includeCharts ? 2 : 1;
+        while (true)
+        {
+            var current = Volatile.Read(ref _pendingRefresh);
+            if (current >= requested) break;
+            if (Interlocked.CompareExchange(ref _pendingRefresh, requested, current) == current)
+                break;
+        }
+
+        if (Interlocked.CompareExchange(ref _refreshRunning, 1, 0) != 0)
+            return Task.CompletedTask;
+
+        return RunRefreshLoopAsync();
+    }
+
+    private async Task RunRefreshLoopAsync()
+    {
+        try
+        {
+            while (!_isDisposed)
+            {
+                var mode = Interlocked.Exchange(ref _pendingRefresh, 0);
+                if (mode == 0) break;
+
+                var includeCharts = mode >= 2;
+                var selectedDate = _selectedDate;
+                var cachedPrevDate = _cachedPrevDate;
+                var cachedPrevTotal = _cachedPrevTotal;
+
+                var snapshot = await Task.Run(() =>
+                    CollectSnapshot(selectedDate, includeCharts, cachedPrevDate, cachedPrevTotal));
+
+                if (_isDisposed || snapshot is null) break;
+
+                if (_dispatcher is not null)
+                {
+                    var applied = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    if (_dispatcher.TryEnqueue(() =>
+                    {
+                        try
+                        {
+                            if (!_isDisposed && snapshot.SelectedDate == _selectedDate)
+                                ApplySnapshot(snapshot);
+                        }
+                        finally
+                        {
+                            applied.TrySetResult(true);
+                        }
+                    }))
+                    {
+                        await applied.Task;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Dashboard snapshot refresh failed.", ex);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _refreshRunning, 0);
+            if (!_isDisposed && Volatile.Read(ref _pendingRefresh) != 0 &&
+                Interlocked.CompareExchange(ref _refreshRunning, 1, 0) == 0)
+            {
+                _ = RunRefreshLoopAsync();
+            }
+        }
+    }
+
+    private DashboardSnapshot? CollectSnapshot(
+        DateOnly selectedDate,
+        bool includeCharts,
+        DateOnly cachedPrevDate,
+        int cachedPrevTotal)
+    {
+        if (_isDisposed) return null;
+
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var dailyApps = _services.Tracker.GetDailyUsage(selectedDate);
+        var prevDate = selectedDate.AddDays(-1);
+        var prevTotal = cachedPrevDate == prevDate
+            ? cachedPrevTotal
+            : _services.Tracker.GetTotalSeconds(prevDate);
+        var unlocks = _services.Tracker.GetDailyUnlocks(selectedDate);
+        var sites = _services.Tracker.GetSiteUsage(selectedDate).Take(6).ToList();
+        var blockedDomains = _services.Settings.GetCustomDomainList().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var hourly = _services.Tracker.GetHourlyUsage(selectedDate);
+
+        List<DailyTotal>? weeklyTotals = null;
+        List<CategoryTotal>? categoryTotals = null;
+        FocusStreakStats? streakStats = null;
+
+        if (includeCharts)
+        {
+            var weekStart = today.AddDays(-6);
+            weeklyTotals = _services.Tracker.GetDailyTotals(weekStart, today);
+            categoryTotals = _services.Tracker.GetCategoryTotals(selectedDate);
+            streakStats = _services.Database.GetFocusStreakStats(today, 28);
+        }
+
+        return new DashboardSnapshot(
+            today,
+            selectedDate,
+            _services.Tracker.IsLocked,
+            _services.Theme.IsDark,
+            Math.Max(30, _services.Settings.DailyFocusGoalMinutes),
+            _services.Breaks.EyeBreakStatusText,
+            _services.Settings.EyeBreakEnabled,
+            dailyApps,
+            prevTotal,
+            unlocks,
+            sites,
+            blockedDomains,
+            hourly,
+            weeklyTotals,
+            categoryTotals,
+            streakStats);
+    }
+
+    private void ApplySnapshot(DashboardSnapshot s)
+    {
+        _cachedPrevDate = s.SelectedDate.AddDays(-1);
+        _cachedPrevTotal = s.PrevTotalSeconds;
+
+        var isToday = s.SelectedDate == s.Today;
+        SelectedDayTitle = isToday
+            ? "Today's screen time"
+            : s.SelectedDate == s.Today.AddDays(-1)
+                ? "Yesterday's screen time"
+                : s.SelectedDate.ToString("ddd, MMM d");
+
+        TrackingBadgeText = s.IsLocked ? "Session locked" : "Tracking active";
+
+        var selectedTotal = s.DailyApps.Sum(x => x.Seconds);
+        SelectedTotalText = ScreenTimeDatabase.FormatDuration(selectedTotal);
+        AppsCountText = s.DailyApps.Count.ToString();
+        ComparisonText = BuildComparisonText(selectedTotal, s.PrevTotalSeconds, isToday);
+        FocusRatioText = BuildFocusRatioFromApps(s.DailyApps, selectedTotal, s.GoalMinutes);
+        UnlocksCountText = s.UnlocksCount.ToString();
+        WellnessStatusText = s.EyeBreakStatusText;
+        OnPropertyChanged(nameof(WellnessForegroundBrush));
+
+        RefreshTopApps(s.DailyApps);
+        RefreshTopSites(s.Sites, s.BlockedDomains);
+        RefreshHourlyStrip(s.HourlyHours);
+
+        if (s.WeeklyTotals is not null)
+            RefreshWeeklyChart(s.Today, s.WeeklyTotals, s.IsDark);
+        if (s.CategoryTotals is not null)
+            RefreshCategories(s.CategoryTotals, selectedTotal, s.SelectedDate);
+        if (s.StreakStats is not null)
+            ApplyStreakStats(s.StreakStats, s.Today, s.IsDark);
+    }
+
+    private void ApplyStreakStats(FocusStreakStats stats, DateOnly today, bool isDark)
+    {
         StreakShortText = $"{stats.CurrentStreak}d";
         StreakBadgeText = $"{stats.CurrentStreak} day{(stats.CurrentStreak == 1 ? "" : "s")} streak";
         LongestStreakText = $"Best: {stats.LongestStreak}d";
@@ -513,7 +725,6 @@ public sealed class DashboardViewModel : ObservableObject
                 ? "Freeze protected yesterday — finish a session today!"
                 : "Earn 1 freeze per 7-day streak";
 
-        var isDark = _services.Theme.IsDark;
         var emptyBrush = AsSolidBrush(ResolveThemeColor("BarTrackBrush", isDark));
         var frozenBrush = AsSolidBrush(ResolveThemeColor("WarningBrush", isDark));
         var accentColor = ResolveThemeColor("AccentSolidBrush", isDark);
@@ -557,74 +768,11 @@ public sealed class DashboardViewModel : ObservableObject
         }
     }
 
-    /// <summary>Updates live second-by-second counters without re-animating LiveCharts2 controls.</summary>
-    public void RefreshLiveStats()
+    /// <summary>Updates top sites list from pre-queried background snapshot.</summary>
+    private void RefreshTopSites(List<SiteUsageRecord> sites, HashSet<string> blocked)
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        if (_selectedDate == today)
-            RefreshSummaryAndLists(today);
-    }
-
-    private List<AppUsageRecord> RefreshSummaryAndLists(DateOnly today)
-    {
-        var isToday = _selectedDate == today;
-        SelectedDayTitle = isToday
-            ? "Today's screen time"
-            : _selectedDate == today.AddDays(-1)
-                ? "Yesterday's screen time"
-                : _selectedDate.ToString("ddd, MMM d");
-
-        TrackingBadgeText = _services.Tracker.IsLocked
-            ? "Session locked"
-            : "Tracking active";
-
-        var dailyApps = _services.Tracker.GetDailyUsage(_selectedDate);
-        var selectedTotal = dailyApps.Sum(x => x.Seconds);
-        SelectedTotalText = ScreenTimeDatabase.FormatDuration(selectedTotal);
-        AppsCountText = dailyApps.Count.ToString();
-
-        var prevDate = _selectedDate.AddDays(-1);
-        if (_cachedPrevDate != prevDate)
-        {
-            _cachedPrevTotal = _services.Tracker.GetTotalSeconds(prevDate);
-            _cachedPrevDate = prevDate;
-        }
-        ComparisonText = BuildComparisonText(selectedTotal, _cachedPrevTotal, isToday);
-        FocusRatioText = BuildFocusRatioFromApps(dailyApps, selectedTotal);
-        UnlocksCountText = _services.Tracker.GetDailyUnlocks(_selectedDate).ToString();
-        WellnessStatusText = _services.Breaks.EyeBreakStatusText;
-        OnPropertyChanged(nameof(WellnessForegroundBrush));
-
-        RefreshTopApps(dailyApps);
-        RefreshTopSites();
-        RefreshHourlyStrip();
-        return dailyApps;
-    }
-
-    public void ToggleBlockSite(string domain)
-    {
-        if (string.IsNullOrWhiteSpace(domain)) return;
-
-        var normalized = domain.Trim().ToLowerInvariant();
-        var existing = _services.Settings.GetCustomDomainList().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (!existing.Remove(normalized))
-            existing.Add(normalized);
-
-        _services.Settings.CustomBlockedDomains = string.Join(", ", existing.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
-        _services.Focus.RefreshCustomSiteGuard();
-        foreach (var item in TopSites)
-        {
-            if (item.Domain.Equals(normalized, StringComparison.OrdinalIgnoreCase))
-                item.IsBlocked = existing.Contains(normalized);
-        }
-    }
-
-    private void RefreshTopSites()
-    {
-        var sites = _services.Tracker.GetSiteUsage(_selectedDate).Take(6).ToList();
         HasSites = sites.Count > 0;
         var maxSecs = Math.Max(1, sites.FirstOrDefault()?.Seconds ?? 1);
-        var blocked = _services.Settings.GetCustomDomainList().ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var sameOrder = TopSites.Count == sites.Count &&
                         Enumerable.Range(0, sites.Count).All(i =>
@@ -662,9 +810,8 @@ public sealed class DashboardViewModel : ObservableObject
         }
     }
 
-    private string BuildFocusRatioFromApps(List<AppUsageRecord> apps, int total)
+    private string BuildFocusRatioFromApps(List<AppUsageRecord> apps, int total, int goalMinutes)
     {
-        var goalMinutes = Math.Max(30, _services.Settings.DailyFocusGoalMinutes);
         var goalLabel = goalMinutes % 60 == 0 ? $"{goalMinutes / 60}h" : $"{goalMinutes}m";
 
         if (total <= 0)
@@ -711,11 +858,32 @@ public sealed class DashboardViewModel : ObservableObject
             : $"-{formatted} less than {baseline}";
     }
 
-    private void RefreshWeeklyChart(DateOnly today)
+    public void ToggleBlockSite(string domain)
+    {
+        if (string.IsNullOrWhiteSpace(domain)) return;
+
+        var normalized = domain.Trim().ToLowerInvariant();
+        var existing = _services.Settings.GetCustomDomainList().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!existing.Remove(normalized))
+            existing.Add(normalized);
+
+        _services.Settings.CustomBlockedDomains = string.Join(", ", existing.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+        _services.Focus.RefreshCustomSiteGuard();
+        foreach (var item in TopSites)
+        {
+            if (item.Domain.Equals(normalized, StringComparison.OrdinalIgnoreCase))
+                item.IsBlocked = existing.Contains(normalized);
+        }
+    }
+
+    private void RefreshWeeklyChart(DateOnly today, List<DailyTotal> totals, bool isDark)
     {
         var weekStart = today.AddDays(-6);
-        var totals = _services.Tracker.GetDailyTotals(weekStart, today);
-        var isDark = _services.Theme.IsDark;
+        var values = totals.Select(t => Math.Round(t.TotalSeconds / 60.0, 1)).ToArray();
+        var sig = $"{today}|{ _selectedDate }|{isDark}|{string.Join(",", values)}";
+        if (sig == _lastWeeklySignature)
+            return;
+        _lastWeeklySignature = sig;
 
         var labelColor = ResolveSkColor("SecondaryTextBrush", isDark);
         var gridColor = ResolveSkColor("CardBorderSolidBrush", isDark);
@@ -728,7 +896,6 @@ public sealed class DashboardViewModel : ObservableObject
         var areaBottom = ResolveSkColor("WeeklyAreaFillBottomBrush", isDark);
 
         var labels = totals.Select(t => t.Date == today ? "Today" : t.Date.ToString("ddd")).ToArray();
-        var values = totals.Select(t => Math.Round(t.TotalSeconds / 60.0, 1)).ToArray();
 
         // Orange area-style gradient curve fading cleanly to transparent behind the 7-day bars.
         var areaSeries = new LineSeries<double>
@@ -742,7 +909,7 @@ public sealed class DashboardViewModel : ObservableObject
             ZIndex = 0
         };
 
-        // Soft emerald glow behind the currently selected day bar.
+        // Soft emerald halo behind the currently selected day bar (without GPU Blur ImageFilter stalls).
         var glowValues = totals.Select(t => t.Date == _selectedDate ? Math.Round(t.TotalSeconds / 60.0, 1) : 0.0).ToArray();
         var glowSeries = new ColumnSeries<double>
         {
@@ -753,7 +920,7 @@ public sealed class DashboardViewModel : ObservableObject
             IgnoresBarPosition = true,
             IsHoverable = false,
             ZIndex = 1,
-            Fill = new SolidColorPaint(selectedGlow) { ImageFilter = new Blur(6, 6) }
+            Fill = new SolidColorPaint(selectedGlow)
         };
 
         // Bars: dark brown in Dark / orange in Light; selected bar gets green gradient (#34D399 -> #16A34A).
@@ -855,9 +1022,13 @@ public sealed class DashboardViewModel : ObservableObject
         }
     }
 
-    private void RefreshCategories(int dayTotal)
+    private void RefreshCategories(List<CategoryTotal> cats, int dayTotal, DateOnly selectedDate)
     {
-        var cats = _services.Tracker.GetCategoryTotals(_selectedDate);
+        var sig = $"{selectedDate}|{dayTotal}|{string.Join(",", cats.Select(c => $"{(int)c.Category}:{c.TotalSeconds}"))}";
+        if (sig == _lastCategorySignature)
+            return;
+        _lastCategorySignature = sig;
+
         HasCategories = cats.Count > 0 && dayTotal > 0;
 
         CategoryBreakdown.Clear();
@@ -920,9 +1091,8 @@ public sealed class DashboardViewModel : ObservableObject
         return new SKColor(c.R, c.G, c.B, c.A);
     }
 
-    private void RefreshHourlyStrip()
+    private void RefreshHourlyStrip(int[] hours)
     {
-        var hours = _services.Tracker.GetHourlyUsage(_selectedDate);
         var maxSec = Math.Max(60, hours.Max());
 
         if (HourlySlots.Count != 24)
@@ -986,11 +1156,17 @@ public sealed class DashboardViewModel : ObservableObject
     private void EnsureSiteIcon(TopSiteItem item)
     {
         var domain = item.Domain.Trim().ToLowerInvariant();
-        if (string.IsNullOrEmpty(domain)) return;
+        if (string.IsNullOrEmpty(domain) || FailedFavicons.ContainsKey(domain)) return;
 
         var cacheDir = Path.Combine(ApplicationData.Current.LocalFolder.Path, "favicons");
         var safeFile = string.Concat(domain.Select(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' ? ch : '_')) + ".png";
         var cachePath = Path.Combine(cacheDir, safeFile);
+
+        if (_iconCache.TryGetValue(cachePath, out var memCached))
+        {
+            item.IconSource = memCached;
+            return;
+        }
 
         if (File.Exists(cachePath))
         {
@@ -1003,8 +1179,11 @@ public sealed class DashboardViewModel : ObservableObject
 
         _ = Task.Run(async () =>
         {
+            await FaviconFetchGate.WaitAsync().ConfigureAwait(false);
             try
             {
+                if (_isDisposed) return;
+
                 Directory.CreateDirectory(cacheDir);
                 var urls = new[]
                 {
@@ -1017,7 +1196,7 @@ public sealed class DashboardViewModel : ObservableObject
                 {
                     try
                     {
-                        var bytes = await FaviconHttp.GetByteArrayAsync(url);
+                        var bytes = await FaviconHttp.GetByteArrayAsync(url).ConfigureAwait(false);
                         if (bytes.Length > 80)
                         {
                             iconBytes = bytes;
@@ -1029,11 +1208,28 @@ public sealed class DashboardViewModel : ObservableObject
 
                 if (iconBytes is not null)
                 {
-                    await File.WriteAllBytesAsync(cachePath, iconBytes);
-                    _dispatcher?.TryEnqueue(() => item.IconSource = LoadIcon(cachePath));
+                    await File.WriteAllBytesAsync(cachePath, iconBytes).ConfigureAwait(false);
+                    if (!_isDisposed)
+                        _dispatcher?.TryEnqueue(() =>
+                        {
+                            if (!_isDisposed)
+                                item.IconSource = LoadIcon(cachePath);
+                        });
+                }
+                else
+                {
+                    FailedFavicons.TryAdd(domain, 1);
                 }
             }
-            catch { }
+            catch
+            {
+                FailedFavicons.TryAdd(domain, 1);
+            }
+            finally
+            {
+                PendingFavicons.TryRemove(domain, out _);
+                FaviconFetchGate.Release();
+            }
         });
     }
 

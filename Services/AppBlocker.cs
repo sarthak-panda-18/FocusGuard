@@ -46,6 +46,11 @@ public sealed class AppBlocker
         "Threads", "Reddit", "Discord", "Telegram", "Twitter", "Pinterest", "Bluesky"
     };
 
+    private static readonly string[] YouTubeAppTitleKeywords =
+    {
+        "YouTube"
+    };
+
     private static readonly string[] BettingAppTitleKeywords =
     {
         "Dream11", "My11Circle", "MPL", "WinZO", "Zupee", "RummyCircle", "JungleeRummy",
@@ -64,22 +69,24 @@ public sealed class AppBlocker
     private Timer? _timer;
     private bool _blockDistracting;
     private bool _blockBetting;
+    private bool _blockFullYouTube;
     private string[] _customProcesses = [];
     private int _sweeping;
 
-    public void Start(bool blockDistractingApps, bool blockBettingApps, IEnumerable<string>? customApps = null)
+    public void Start(bool blockDistractingApps, bool blockBettingApps, IEnumerable<string>? customApps = null, bool blockFullYouTube = false)
     {
         lock (_gate)
         {
             _blockDistracting = blockDistractingApps;
             _blockBetting = blockBettingApps;
+            _blockFullYouTube = blockFullYouTube;
             _customProcesses = (customApps ?? [])
                 .Where(p => !string.IsNullOrWhiteSpace(p) && !ProtectedSystemProcesses.Contains(p))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             _timer?.Dispose();
 
-            if (_blockDistracting || _blockBetting || _customProcesses.Length > 0)
+            if (_blockDistracting || _blockBetting || _blockFullYouTube || _customProcesses.Length > 0)
                 _timer = new Timer(_ => Sweep(), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(500));
             else
                 _timer = null;
@@ -94,6 +101,7 @@ public sealed class AppBlocker
             _timer = null;
             _blockDistracting = false;
             _blockBetting = false;
+            _blockFullYouTube = false;
             _customProcesses = [];
         }
     }
@@ -107,11 +115,13 @@ public sealed class AppBlocker
         {
             bool blockDistracting;
             bool blockBetting;
+            bool blockFullYouTube;
             string[] customProcesses;
             lock (_gate)
             {
                 blockDistracting = _blockDistracting;
                 blockBetting = _blockBetting;
+                blockFullYouTube = _blockFullYouTube;
                 customProcesses = _customProcesses;
             }
 
@@ -127,8 +137,8 @@ public sealed class AppBlocker
             if (customProcesses.Length > 0)
                 KillMatchingProcesses(customProcesses);
 
-            if (blockDistracting || blockBetting)
-                CloseHostedStoreWindows(blockDistracting, blockBetting);
+            if (blockDistracting || blockBetting || blockFullYouTube)
+                CloseHostedStoreWindows(blockDistracting, blockBetting, blockFullYouTube);
         }
         catch { /* ignore transient process/window errors */ }
         finally
@@ -154,7 +164,7 @@ public sealed class AppBlocker
         }
     }
 
-    private static void CloseHostedStoreWindows(bool blockDistracting, bool blockBetting)
+    private static void CloseHostedStoreWindows(bool blockDistracting, bool blockBetting, bool blockFullYouTube)
     {
         EnumWindows((hwnd, _) =>
         {
@@ -184,7 +194,8 @@ public sealed class AppBlocker
                 return true;
 
             var match = (blockDistracting && MatchesAnyKeyword(title, SocialAppTitleKeywords)) ||
-                        ((blockBetting || blockDistracting) && MatchesAnyKeyword(title, BettingAppTitleKeywords));
+                        ((blockBetting || blockDistracting) && MatchesAnyKeyword(title, BettingAppTitleKeywords)) ||
+                        (blockFullYouTube && MatchesAnyKeyword(title, YouTubeAppTitleKeywords));
             if (!match)
                 return true;
 

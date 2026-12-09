@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using FocusGuard.Services;
 using FocusGuard.Views;
 using Microsoft.UI.Dispatching;
@@ -21,6 +22,8 @@ public sealed partial class MainWindow : Window
     private string _currentTag = "dashboard";
     private bool _introStarted;
     private bool _introBegan;
+    private IntPtr _bigIconHandle;
+    private IntPtr _smallIconHandle;
 
     public MainWindow(AppServices services)
     {
@@ -28,6 +31,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
 
         Title = "FocusGuard";
+        ApplyWindowIcons();
         var displayArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
         if (displayArea is not null)
             AppWindow.MoveAndResize(displayArea.WorkArea);
@@ -50,11 +54,15 @@ public sealed partial class MainWindow : Window
         {
             _introFallbackTimer?.Stop();
             StopIntroAudio();
+            if (_bigIconHandle != IntPtr.Zero) { DestroyIcon(_bigIconHandle); _bigIconHandle = IntPtr.Zero; }
+            if (_smallIconHandle != IntPtr.Zero) { DestroyIcon(_smallIconHandle); _smallIconHandle = IntPtr.Zero; }
         };
 
         UpdateHeaderStatus();
         NavigateTo("dashboard");
     }
+
+    private volatile bool _introStopped;
 
     private void OnIntroOverlayLoaded(object sender, RoutedEventArgs e)
     {
@@ -67,35 +75,51 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        try
-        {
-            _introPlayer = new MediaPlayer
-            {
-                Volume = 0.65,
-                IsLoopingEnabled = false,
-                AutoPlay = false,
-            };
-            _introPlayer.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(BeginIntroPlaybackAndStoryboard);
-            _introPlayer.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(BeginIntroPlaybackAndStoryboard);
-            _introPlayer.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Assets/PreloaderIntro.wav"));
+        // Start audio initialization off the UI thread so broken/slow audio drivers never freeze startup.
+        _introFallbackTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _introFallbackTimer.Interval = TimeSpan.FromMilliseconds(220);
+        _introFallbackTimer.IsRepeating = false;
+        _introFallbackTimer.Tick += (_, _) => BeginIntroPlaybackAndStoryboard();
+        _introFallbackTimer.Start();
 
-            // Never stall the preloader if an audio endpoint takes too long to initialize.
-            _introFallbackTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
-            _introFallbackTimer.Interval = TimeSpan.FromMilliseconds(250);
-            _introFallbackTimer.IsRepeating = false;
-            _introFallbackTimer.Tick += (_, _) => BeginIntroPlaybackAndStoryboard();
-            _introFallbackTimer.Start();
-        }
-        catch
+        _ = Task.Run(() =>
         {
-            StopIntroAudio();
-            BeginIntroPlaybackAndStoryboard();
-        }
+            MediaPlayer? player = null;
+            try
+            {
+                if (_introStopped) return;
+                player = new MediaPlayer
+                {
+                    Volume = 0.65,
+                    IsLoopingEnabled = false,
+                    AutoPlay = false,
+                };
+                player.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(BeginIntroPlaybackAndStoryboard);
+                player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(BeginIntroPlaybackAndStoryboard);
+                player.Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Assets/PreloaderIntro.wav"));
+
+                var existing = Interlocked.CompareExchange(ref _introPlayer, player, null);
+                if (existing is not null || _introStopped)
+                {
+                    player.Dispose();
+                    if (_introStopped) StopIntroAudio();
+                    return;
+                }
+
+                if (_introBegan && !_introStopped)
+                    try { player.Play(); } catch { }
+            }
+            catch
+            {
+                try { player?.Dispose(); } catch { }
+                DispatcherQueue.TryEnqueue(BeginIntroPlaybackAndStoryboard);
+            }
+        });
     }
 
     private void BeginIntroPlaybackAndStoryboard()
     {
-        if (_introBegan) return;
+        if (_introBegan || _introStopped) return;
         _introBegan = true;
 
         _introFallbackTimer?.Stop();
@@ -107,8 +131,8 @@ public sealed partial class MainWindow : Window
 
     private void StopIntroAudio()
     {
-        var player = _introPlayer;
-        _introPlayer = null;
+        _introStopped = true;
+        var player = Interlocked.Exchange(ref _introPlayer, null);
         if (player is null) return;
 
         try
@@ -247,11 +271,29 @@ public sealed partial class MainWindow : Window
 
         if (_services.Focus.IsActive && _services.Focus.Current is { } session)
         {
-            var left = session.EndsAt - DateTimeOffset.Now;
+            var left = session.IsPaused
+                ? TimeSpan.FromSeconds(Math.Max(0, session.PausedRemainingSeconds))
+                : session.EndsAt - DateTimeOffset.Now;
             if (left < TimeSpan.Zero) left = TimeSpan.Zero;
-            HeaderStatusText.Text = $"Focus ON • {(int)left.TotalMinutes:00}:{left.Seconds:00}";
-            StatusDot.Fill = (Brush)Application.Current.Resources["SuccessBrush"];
-            HeaderStatusText.Foreground = (Brush)Application.Current.Resources["SuccessBrush"];
+
+            if (session.IsPaused)
+            {
+                HeaderStatusText.Text = $"Paused • {(int)left.TotalMinutes:00}:{left.Seconds:00}";
+                StatusDot.Fill = (Brush)Application.Current.Resources["WarningBrush"];
+                HeaderStatusText.Foreground = (Brush)Application.Current.Resources["WarningBrush"];
+            }
+            else if (session.IsEmergencyBreak)
+            {
+                HeaderStatusText.Text = $"Emergency 5m • {(int)left.TotalMinutes:00}:{left.Seconds:00}";
+                StatusDot.Fill = (Brush)Application.Current.Resources["WarningBrush"];
+                HeaderStatusText.Foreground = (Brush)Application.Current.Resources["WarningBrush"];
+            }
+            else
+            {
+                HeaderStatusText.Text = $"Focus ON • {(int)left.TotalMinutes:00}:{left.Seconds:00}";
+                StatusDot.Fill = (Brush)Application.Current.Resources["SuccessBrush"];
+                HeaderStatusText.Foreground = (Brush)Application.Current.Resources["SuccessBrush"];
+            }
         }
         else
         {
@@ -260,4 +302,43 @@ public sealed partial class MainWindow : Window
             HeaderStatusText.Foreground = (Brush)Application.Current.Resources["SecondaryTextBrush"];
         }
     }
+
+    private void ApplyWindowIcons()
+    {
+        try
+        {
+            var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
+            if (!File.Exists(iconPath))
+                return;
+
+            AppWindow.SetIcon(iconPath);
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            _bigIconHandle = LoadImageW(IntPtr.Zero, iconPath, IMAGE_ICON, 48, 48, LR_LOADFROMFILE);
+            if (_bigIconHandle != IntPtr.Zero)
+                SendMessageW(hwnd, WM_SETICON, (IntPtr)ICON_BIG, _bigIconHandle);
+
+            _smallIconHandle = LoadImageW(IntPtr.Zero, iconPath, IMAGE_ICON, 16, 16, LR_LOADFROMFILE);
+            if (_smallIconHandle != IntPtr.Zero)
+                SendMessageW(hwnd, WM_SETICON, (IntPtr)ICON_SMALL, _smallIconHandle);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Failed to apply Alt+Tab window icon.", ex);
+        }
+    }
+
+    private const uint IMAGE_ICON = 1;
+    private const uint LR_LOADFROMFILE = 0x00000010;
+    private const uint WM_SETICON = 0x0080;
+    private const int ICON_SMALL = 0;
+    private const int ICON_BIG = 1;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadImageW(IntPtr hInst, string name, uint type, int cx, int cy, uint fuLoad);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 }

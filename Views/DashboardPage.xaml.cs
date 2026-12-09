@@ -14,6 +14,7 @@ public sealed partial class DashboardPage : Page
 {
     private AppServices? _services;
     private DispatcherQueueTimer? _refreshTimer;
+    private bool _isActive;
 
     public DashboardViewModel ViewModel { get; private set; } = null!;
 
@@ -27,6 +28,7 @@ public sealed partial class DashboardPage : Page
         base.OnNavigatedTo(e);
         if (e.Parameter is not AppServices services) return;
 
+        _isActive = true;
         _services = services;
         ViewModel = new DashboardViewModel(services);
         Bindings.Update();
@@ -36,15 +38,22 @@ public sealed partial class DashboardPage : Page
         _services.Focus.SessionCompleted += OnFocusSessionCompleted;
 
         _refreshTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        _refreshTimer.Interval = TimeSpan.FromSeconds(1);
-        _refreshTimer.Tick += (_, _) => ViewModel.RefreshLiveStats();
+        _refreshTimer.Interval = TimeSpan.FromSeconds(2);
+        _refreshTimer.Tick += (_, _) =>
+        {
+            if (!_isActive || !(App.CurrentApp.MainWindowInstance?.AppWindow.IsVisible ?? false))
+                return;
+            ViewModel.RefreshLiveStats();
+        };
         _refreshTimer.Start();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        _isActive = false;
         _refreshTimer?.Stop();
+        ViewModel?.Dispose();
         if (_services is not null)
         {
             _services.Tracker.DataChanged -= OnTrackerDataChanged;
@@ -53,11 +62,23 @@ public sealed partial class DashboardPage : Page
         }
     }
 
-    private void OnTrackerDataChanged() => DispatcherQueue.TryEnqueue(() => ViewModel.Refresh());
+    private void OnTrackerDataChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_isActive && (App.CurrentApp.MainWindowInstance?.AppWindow.IsVisible ?? false))
+            ViewModel.Refresh();
+    });
 
-    private void OnThemeChanged(bool _) => DispatcherQueue.TryEnqueue(() => ViewModel.Refresh());
+    private void OnThemeChanged(bool _) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_isActive)
+            ViewModel.Refresh();
+    });
 
-    private void OnFocusSessionCompleted(int _) => DispatcherQueue.TryEnqueue(() => ViewModel.RefreshStreakOnly());
+    private void OnFocusSessionCompleted(int _) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_isActive)
+            ViewModel.RefreshStreakOnly();
+    });
 
     private void OnWeeklyDataPointerDown(IChartView chart, IEnumerable<ChartPoint> points)
     {

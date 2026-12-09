@@ -29,6 +29,8 @@ public sealed partial class BrowserSiteTracker
 
     private static readonly (string Keyword, string Domain, AppCategory Category)[] BrandRules =
     [
+        ("playauctiongame", "playauctiongame.com", AppCategory.Games),
+        ("play auction game", "playauctiongame.com", AppCategory.Games),
         ("youtube", "youtube.com", AppCategory.Entertainment),
         ("netflix", "netflix.com", AppCategory.Entertainment),
         ("twitch", "twitch.tv", AppCategory.Entertainment),
@@ -95,6 +97,7 @@ public sealed partial class BrowserSiteTracker
         ["youtube.com"] = AppCategory.Entertainment,
         ["netflix.com"] = AppCategory.Entertainment,
         ["twitch.tv"] = AppCategory.Entertainment,
+        ["playauctiongame.com"] = AppCategory.Games,
         ["instagram.com"] = AppCategory.Social,
         ["web.whatsapp.com"] = AppCategory.Social,
         ["whatsapp.com"] = AppCategory.Social,
@@ -110,9 +113,24 @@ public sealed partial class BrowserSiteTracker
         ["mail.google.com"] = AppCategory.Productivity,
     };
 
+    private static readonly HashSet<string> FileExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "png", "jpg", "jpeg", "gif", "svg", "webp", "ico", "bmp", "pdf", "txt",
+        "html", "htm", "js", "mjs", "css", "json", "xml", "csv", "exe", "msi",
+        "dll", "zip", "rar", "7z", "tar", "gz", "cs", "md", "wav", "mp3", "mp4"
+    };
+
+    private static readonly string[] IgnoredUrlPrefixes =
+    [
+        "about:", "chrome:", "edge:", "brave:", "opera:", "vivaldi:",
+        "moz-extension:", "chrome-extension:", "devtools:", "file:", "view-source:", "data:", "javascript:"
+    ];
+
     private nint _lastHwnd;
     private string _lastTitle = string.Empty;
     private ResolvedBrowserSite? _lastResolved;
+    private long _lastUiaProbeMs;
+    private long _lastNullRetryMs;
 
     public static bool IsBrowserProcess(string processName) =>
         !string.IsNullOrWhiteSpace(processName) && BrowserProcesses.Contains(processName);
@@ -129,10 +147,33 @@ public sealed partial class BrowserSiteTracker
         if (string.IsNullOrWhiteSpace(title))
             return null;
 
-        if (hwnd == _lastHwnd && title.Equals(_lastTitle, StringComparison.Ordinal))
+        var nowMs = Environment.TickCount64;
+        var sameWindowAndTitle = hwnd == _lastHwnd && title.Equals(_lastTitle, StringComparison.Ordinal);
+        if (sameWindowAndTitle && (_lastResolved is not null || (nowMs - _lastNullRetryMs) < 5000))
             return _lastResolved;
 
-        var resolved = ParseTitleToSite(title);
+        string? addressBarText = null;
+        var cleanTitle = StripBrowserSuffixes(title);
+
+        // If the window title doesn't already print an explicit domain (or looks like a generic
+        // web app / game title), probe the browser address bar safely on our MTA COM worker.
+        if (!string.IsNullOrWhiteSpace(cleanTitle) &&
+            !cleanTitle.Equals("New Tab", StringComparison.OrdinalIgnoreCase) &&
+            !DomainTokenRegex().IsMatch(cleanTitle))
+        {
+            if (sameWindowAndTitle || (nowMs - _lastUiaProbeMs) >= 350)
+            {
+                _lastUiaProbeMs = nowMs;
+                _lastNullRetryMs = nowMs;
+                addressBarText = BrowserAddressBarReader.TryReadAddressBarText(hwnd, timeoutMs: 160);
+            }
+        }
+        else if (sameWindowAndTitle)
+        {
+            _lastNullRetryMs = nowMs;
+        }
+
+        var resolved = ResolveFromTitleAndUrl(title, addressBarText);
         _lastHwnd = hwnd;
         _lastTitle = title;
         _lastResolved = resolved;
@@ -150,7 +191,76 @@ public sealed partial class BrowserSiteTracker
         return AppCategory.Browsers;
     }
 
-    private static ResolvedBrowserSite? ParseTitleToSite(string rawTitle)
+    public static ResolvedBrowserSite? ResolveFromTitleAndUrl(string rawTitle, string? addressBarText = null)
+    {
+        if (TryExtractHostFromUrl(addressBarText, out var urlHost))
+            return new ResolvedBrowserSite(urlHost, CategorizeDomain(urlHost));
+
+        return ParseTitleToSite(rawTitle);
+    }
+
+    public static bool TryExtractHostFromUrl(string? rawUrl, out string host)
+    {
+        host = string.Empty;
+        if (string.IsNullOrWhiteSpace(rawUrl))
+            return false;
+
+        var trimmed = rawUrl.Trim();
+        if (trimmed.Length > 2048 || trimmed.IndexOfAny([' ', '\t', '\r', '\n']) >= 0)
+            return false;
+
+        foreach (var ignored in IgnoredUrlPrefixes)
+        {
+            if (trimmed.StartsWith(ignored, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+
+        var hasScheme = trimmed.Contains("://", StringComparison.Ordinal);
+        if (hasScheme &&
+            !trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+            !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // Reject bare email addresses (e.g. user@gmail.com) in web inputs.
+        if (!hasScheme && trimmed.Contains('@'))
+            return false;
+
+        var candidate = hasScheme ? trimmed : "https://" + trimmed;
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+            return false;
+
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+            return false;
+
+        var rawHost = uri.Host;
+        if (string.IsNullOrWhiteSpace(rawHost))
+            return false;
+
+        var normalized = rawHost.Equals("localhost", StringComparison.OrdinalIgnoreCase) && !uri.IsDefaultPort && candidate.Contains($"localhost:{uri.Port}", StringComparison.OrdinalIgnoreCase)
+            ? $"localhost:{uri.Port}"
+            : NormalizeHost(rawHost);
+
+        if (normalized.StartsWith("localhost", StringComparison.Ordinal))
+        {
+            host = normalized;
+            return true;
+        }
+
+        var dot = normalized.LastIndexOf('.');
+        if (dot <= 0 || dot >= normalized.Length - 2)
+            return false;
+
+        var tld = normalized[(dot + 1)..];
+        if (FileExtensions.Contains(tld) || !tld.All(char.IsLetter))
+            return false;
+
+        host = normalized;
+        return true;
+    }
+
+    private static string StripBrowserSuffixes(string rawTitle)
     {
         var clean = rawTitle.Trim();
         foreach (var suffix in BrowserSuffixes)
@@ -162,10 +272,14 @@ public sealed partial class BrowserSiteTracker
             }
         }
 
-        // Remove common tab-count / audio prefixes & profile suffixes if present.
-        clean = clean.Replace(" - Audio playing", string.Empty, StringComparison.OrdinalIgnoreCase)
-                     .Replace(" - Muted", string.Empty, StringComparison.OrdinalIgnoreCase)
-                     .Trim();
+        return clean.Replace(" - Audio playing", string.Empty, StringComparison.OrdinalIgnoreCase)
+                    .Replace(" - Muted", string.Empty, StringComparison.OrdinalIgnoreCase)
+                    .Trim();
+    }
+
+    private static ResolvedBrowserSite? ParseTitleToSite(string rawTitle)
+    {
+        var clean = StripBrowserSuffixes(rawTitle);
 
         if (string.IsNullOrWhiteSpace(clean) || clean.Equals("New Tab", StringComparison.OrdinalIgnoreCase))
             return null;
@@ -210,7 +324,7 @@ public sealed partial class BrowserSiteTracker
         return sb.ToString();
     }
 
-    [GeneratedRegex(@"\b(?:localhost(?::\d+)?|(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|app|in|co|edu|gov|tv|so))\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(?:localhost(?::\d+)?|(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|app|in|co|edu|gov|tv|so|gg|me|xyz|live|game|games|tech|site|online|store|shop|cloud|uk|de|fr|jp|au|ca|br))\b", RegexOptions.IgnoreCase)]
     private static partial Regex DomainTokenRegex();
 
     [DllImport("user32.dll")]

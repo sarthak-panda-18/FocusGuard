@@ -22,7 +22,6 @@ public partial class App : Application
     private int _tickCount;
     private int _bgTickBusy;
     private string? _pendingStartupNotice;
-    private bool _promptedStartupConsent;
 
     public static App CurrentApp => (App)Current;
     public AppServices Services => _services ?? throw new InvalidOperationException("Services not initialized.");
@@ -41,6 +40,7 @@ public partial class App : Application
             AppLogger.Warn("Unobserved task exception.", e.Exception);
             e.SetObserved();
         };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => _services?.Tracker.Flush();
     }
 
     private void OnWinUiUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
@@ -64,6 +64,7 @@ public partial class App : Application
             _uiDispatcher = DispatcherQueue.GetForCurrentThread();
             var activatedArgs = AppInstance.GetCurrent().GetActivatedEventArgs();
             var isStartupTask = activatedArgs.Kind == ExtendedActivationKind.StartupTask;
+            var isSilentLaunch = isStartupTask || Environment.GetCommandLineArgs().Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
 
             // Enforce single instance so StartupTask and user launches share one tray/DB owner.
             var mainInstance = await AcquireOrRedirectSingleInstanceAsync(activatedArgs);
@@ -85,6 +86,10 @@ public partial class App : Application
 
             _services = new AppServices();
 
+            // Start tracking & Focus watchdog immediately so screen-time is never delayed or blocked by tray/UI setup.
+            AppLogger.Info($"OnLaunched initialized (silent={isSilentLaunch}, kind={activatedArgs.Kind}). Starting 1s background tracker.");
+            _backgroundTimer = new Timer(_ => OnBackgroundTick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
             try
             {
                 await _services.Focus.ResumeAsync();
@@ -97,21 +102,41 @@ public partial class App : Application
                     "Check Settings or start a new session manually.";
             }
 
-            _tray = new TrayIconService(
-                _services.Tracker,
-                _services.Focus,
-                ShowMainWindow,
-                () => SetFloatingWidgetVisible(!IsFloatingWidgetOpen),
-                ExitApplication);
+            try
+            {
+                _tray = new TrayIconService(
+                    _services.Tracker,
+                    _services.Focus,
+                    ShowMainWindow,
+                    () => SetFloatingWidgetVisible(!IsFloatingWidgetOpen),
+                    ExitApplication);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("TrayIconService initialization failed; tracking continues.", ex);
+            }
 
             if (_services.Settings.ShowFloatingWidget)
                 SetFloatingWidgetVisible(true);
 
-            // Threading timer keeps screen-time & Focus tracking active 100% independently of UI window state.
-            _backgroundTimer = new Timer(_ => OnBackgroundTick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            // Auto-enable sign-in tray startup for new Store installs unless disabled by user or policy.
+            if (!_services.Settings.HasInitializedStartup)
+            {
+                _services.Settings.HasInitializedStartup = true;
+                try
+                {
+                    var state = await _services.Startup.GetStateAsync();
+                    if (state == Windows.ApplicationModel.StartupTaskState.Disabled)
+                        await _services.Startup.SetEnabledAsync(true);
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Warn("Could not auto-enable Windows StartupTask.", ex);
+                }
+            }
 
-            // When Windows launches FocusGuard via uap5:StartupTask, stay in the tray silently.
-            if (!isStartupTask)
+            // When Windows launches FocusGuard via uap5:StartupTask (or --tray), stay in the tray silently.
+            if (!isSilentLaunch)
                 ShowMainWindow();
         }
         catch (Exception ex)
@@ -176,20 +201,20 @@ public partial class App : Application
         if (_window is null)
         {
             _window = new MainWindow(Services);
-            _window.AppWindow.Closing += (_, closingArgs) =>
+            _window.AppWindow.Closing += (appWin, closingArgs) =>
             {
                 if (!_isExiting && Services.Settings.MinimizeToTrayOnClose)
                 {
                     closingArgs.Cancel = true;
-                    Services.Tracker.Flush();
                     _window.Hide(enableEfficiencyMode: false);
+                    _ = Task.Run(() => Services.Tracker.Flush());
                 }
             };
             _window.Closed += (_, _) => _window = null;
         }
         else
         {
-            Services.Tracker.Flush();
+            _ = Task.Run(() => Services.Tracker.Flush());
         }
 
         _window.Show(disableEfficiencyMode: true);
@@ -224,31 +249,6 @@ public partial class App : Application
             catch (Exception ex)
             {
                 AppLogger.Warn("Could not show startup notice dialog.", ex);
-            }
-        }
-
-        if (!_services.Settings.HasInitializedStartup && !_promptedStartupConsent)
-        {
-            _promptedStartupConsent = true;
-            _services.Settings.HasInitializedStartup = true;
-            try
-            {
-                var dlg = new ContentDialog
-                {
-                    Title = "Start Focus-Guard at sign-in?",
-                    Content = "Would you like Focus-Guard to launch quietly in the background tray when you sign in to Windows? You can change this anytime in Settings.",
-                    PrimaryButtonText = "Enable auto-start",
-                    CloseButtonText = "Not now",
-                    DefaultButton = ContentDialogButton.Primary,
-                    XamlRoot = _window.Content.XamlRoot
-                };
-                var res = await dlg.ShowAsync();
-                if (res == ContentDialogResult.Primary)
-                    await _services.Startup.SetEnabledAsync(true);
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Warn("Startup auto-launch consent or registration failed.", ex);
             }
         }
     }
@@ -317,7 +317,14 @@ public partial class App : Application
                 _services.Tracker.CurrentIdleSeconds,
                 _services.Focus.IsActive && _services.Focus.Current?.IsBreakPhase == true);
 
-            if (++_tickCount % 5 == 0)
+            var tick = Interlocked.Increment(ref _tickCount);
+            if (tick == 1 || tick == 10)
+            {
+                var todayTotal = _services.Tracker.GetTotalSeconds(DateOnly.FromDateTime(DateTime.Now));
+                AppLogger.Info($"Background tick #{tick}: counting={_services.Tracker.IsCounting}, idle={_services.Tracker.CurrentIdleSeconds:F1}s, todayTotal={todayTotal}s");
+            }
+
+            if (tick % 5 == 0)
                 _uiDispatcher?.TryEnqueue(() => _tray?.UpdateStatus());
         }
         catch (Exception ex)

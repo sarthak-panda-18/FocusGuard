@@ -37,6 +37,9 @@ public sealed class ScreenTimeDatabase
     {
         var conn = new SqliteConnection(_connectionString);
         conn.Open();
+        using var pragma = conn.CreateCommand();
+        pragma.CommandText = "PRAGMA busy_timeout = 3000;";
+        pragma.ExecuteNonQuery();
         return conn;
     }
 
@@ -49,6 +52,7 @@ public sealed class ScreenTimeDatabase
             cmd.CommandText = """
                 PRAGMA journal_mode = WAL;
                 PRAGMA synchronous = NORMAL;
+                PRAGMA busy_timeout = 3000;
 
                 CREATE TABLE IF NOT EXISTS apps (
                     process_name TEXT PRIMARY KEY COLLATE NOCASE,

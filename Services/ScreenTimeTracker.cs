@@ -10,7 +10,7 @@ namespace FocusGuard.Services;
 /// </summary>
 public sealed class ScreenTimeTracker : IDisposable
 {
-    private const int BatchFlushSeconds = 30;
+    private const int BatchFlushSeconds = 10;
     private const int MaxExpectedTickGapSeconds = 5;
 
     private readonly object _pendingGate = new();
@@ -54,6 +54,7 @@ public sealed class ScreenTimeTracker : IDisposable
 
         _activity.StateChanged += OnSystemActivityChanged;
         _activity.SessionUnlocked += OnSessionUnlocked;
+        _activity.SessionEnding += Flush;
         _db.PruneOlderThan(_settings.RetentionDays);
     }
 
@@ -306,6 +307,7 @@ public sealed class ScreenTimeTracker : IDisposable
         _disposed = true;
         _activity.StateChanged -= OnSystemActivityChanged;
         _activity.SessionUnlocked -= OnSessionUnlocked;
+        _activity.SessionEnding -= Flush;
         Flush();
         _activity.Dispose();
     }
