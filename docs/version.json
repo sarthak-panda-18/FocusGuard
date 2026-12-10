@@ -1,0 +1,10 @@
+{
+  "version": "1.1.5.0",
+  "headline": "Strict Website Tracking, Softer Dark Opacity, Stability Fix & Update Popups",
+  "highlights": [
+    "Strict website URL tracking: reads active browser address bars across Chrome, Edge, Brave, Firefox, Opera, and Vivaldi so all visited websites count accurately under Top websites.",
+    "Fixed silent background crashes (InvalidProgramException) and UI hangs via .NET 8 source-generated COM, off-thread Dashboard queries, and tray-idle timer guards.",
+    "Reduced Dark theme card, gradient, and surface opacity for a softer, cleaner Ember look.",
+    "Added automatic in-app What's New & new Store release popup notifications."
+  ]
+}

@@ -1,6 +1,6 @@
 # Focus-Guard
 
-Windows 10 & Windows 11 screen-time tracker and Focus Mode companion built with **WinUI 3 / C# (.NET 8)** and packaged as **MSIX** (`x64`, `x86`, `ARM64`) for the Microsoft Store (`v1.1.3.0`).
+Windows 10 & Windows 11 screen-time tracker and Focus Mode companion built with **WinUI 3 / C# (.NET 8)** and packaged as **MSIX** (`x64`, `x86`, `ARM64`) for the Microsoft Store (`v1.1.5.0`).
 
 - **Microsoft Store**: https://apps.microsoft.com/detail/9NT95FD2SQLJ
 - **Project Page**: https://sarthak-panda-18.github.io/FocusGuard/

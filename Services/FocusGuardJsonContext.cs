@@ -8,6 +8,7 @@ namespace FocusGuard.Services;
 /// </summary>
 [JsonSerializable(typeof(Session))]
 [JsonSerializable(typeof(Dictionary<string, double>))]
+[JsonSerializable(typeof(RemoteVersionInfo))]
 internal sealed partial class FocusGuardJsonContext : JsonSerializerContext
 {
 }

@@ -1,12 +1,14 @@
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using FocusGuard.Services;
+using FocusGuard.ViewModels;
 using H.NotifyIcon;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
+using Windows.Services.Store;
 
 namespace FocusGuard;
 
@@ -21,7 +23,9 @@ public partial class App : Application
     private bool _isExiting;
     private int _tickCount;
     private int _bgTickBusy;
+    private int _updateCheckStarted;
     private string? _pendingStartupNotice;
+    private readonly SemaphoreSlim _dialogGate = new(1, 1);
 
     public static App CurrentApp => (App)Current;
     public AppServices Services => _services ?? throw new InvalidOperationException("Services not initialized.");
@@ -201,6 +205,7 @@ public partial class App : Application
         if (_window is null)
         {
             _window = new MainWindow(Services);
+            _window.IntroFinished += () => _ = ShowStartupAndUpdateDialogsAsync();
             _window.AppWindow.Closing += (appWin, closingArgs) =>
             {
                 if (!_isExiting && Services.Settings.MinimizeToTrayOnClose)
@@ -223,33 +228,171 @@ public partial class App : Application
         _uiDispatcher?.TryEnqueue(() =>
         {
             _window?.EnsureMaximized();
-            _ = ShowPendingPromptsAsync();
+            if (_window?.IsIntroCompleted == true)
+                _ = ShowStartupAndUpdateDialogsAsync();
         });
     }
 
-    private async Task ShowPendingPromptsAsync()
+    private async Task ShowStartupAndUpdateDialogsAsync()
     {
-        if (_window?.Content?.XamlRoot is null || _services is null)
+        if (_services is null || _window is null || !_window.IsIntroCompleted)
             return;
 
-        if (_pendingStartupNotice is { } notice)
+        if (!await _dialogGate.WaitAsync(0))
+            return;
+
+        try
         {
-            _pendingStartupNotice = null;
-            try
+            if (_window.Content?.XamlRoot is not { } xamlRoot || !_window.AppWindow.IsVisible)
+                return;
+
+            if (_pendingStartupNotice is { } notice)
             {
-                var dlg = new ContentDialog
+                _pendingStartupNotice = null;
+                try
                 {
-                    Title = "Session restore issue",
-                    Content = notice,
-                    CloseButtonText = "OK",
-                    XamlRoot = _window.Content.XamlRoot
-                };
-                await dlg.ShowAsync();
+                    var dlg = new ContentDialog
+                    {
+                        Title = "Session restore issue",
+                        Content = notice,
+                        CloseButtonText = "OK",
+                        XamlRoot = xamlRoot
+                    };
+                    await dlg.ShowAsync();
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Warn("Could not show startup notice dialog.", ex);
+                }
             }
-            catch (Exception ex)
+
+            // Show post-update changelog popup once after an update is installed.
+            var currentVer = UpdateCheckService.GetInstalledVersionString();
+            if (!string.Equals(Services.Settings.LastSeenAppVersion, currentVer, StringComparison.OrdinalIgnoreCase))
             {
-                AppLogger.Warn("Could not show startup notice dialog.", ex);
+                Services.Settings.LastSeenAppVersion = currentVer;
+                var latestNote = SettingsViewModel.LatestReleaseNotes.FirstOrDefault();
+                if (latestNote is not null && _window?.Content?.XamlRoot is { } updatedRoot && _window.AppWindow.IsVisible)
+                {
+                    try
+                    {
+                        var body = $"{latestNote.Headline}\n\n" + string.Join("\n", latestNote.Highlights);
+                        var updatedDlg = new ContentDialog
+                        {
+                            Title = $"Focus-Guard Updated to {latestNote.Version}",
+                            Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
+                            PrimaryButtonText = "Got it",
+                            DefaultButton = ContentDialogButton.Primary,
+                            XamlRoot = updatedRoot
+                        };
+                        await updatedDlg.ShowAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.Warn("Could not show post-update changelog popup.", ex);
+                    }
+                }
             }
+        }
+        finally
+        {
+            _dialogGate.Release();
+        }
+
+        // Check once per session in the background if Microsoft Store / remote manifest has a newer release.
+        if (Interlocked.Exchange(ref _updateCheckStarted, 1) == 0)
+            _ = CheckAndPromptNewReleaseAsync();
+    }
+
+    private async Task CheckAndPromptNewReleaseAsync()
+    {
+        try
+        {
+            var release = await UpdateCheckService.CheckForNewReleaseAsync().ConfigureAwait(false);
+            if (release is null || _isExiting)
+                return;
+
+            if (string.Equals(Services.Settings.DismissedUpdateVersion, release.Version, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            _uiDispatcher?.TryEnqueue(async () =>
+            {
+                if (_window is null || !_window.IsIntroCompleted || !_window.AppWindow.IsVisible || _isExiting)
+                    return;
+
+                await _dialogGate.WaitAsync();
+                try
+                {
+                    if (_window?.Content?.XamlRoot is not { } xamlRoot || !_window.AppWindow.IsVisible)
+                        return;
+
+                    var details = release.Highlights.Count > 0
+                        ? $"{release.Headline}\n\n" + string.Join("\n", release.Highlights.Select(h => h.StartsWith("•") ? h : $"• {h}"))
+                        : release.Headline;
+
+                    var updateDlg = new ContentDialog
+                    {
+                        Title = release.Version == "store-update"
+                            ? "New Focus-Guard Update Released"
+                            : $"Update Released: Focus-Guard v{release.Version}",
+                        Content = new TextBlock { Text = details, TextWrapping = TextWrapping.Wrap },
+                        PrimaryButtonText = "Update Now",
+                        CloseButtonText = "Later",
+                        DefaultButton = ContentDialogButton.Primary,
+                        XamlRoot = xamlRoot
+                    };
+
+                    var choice = await updateDlg.ShowAsync();
+                    if (choice == ContentDialogResult.Primary)
+                    {
+                        await ApplyOrOpenStoreUpdateAsync(release);
+                    }
+                    else
+                    {
+                        Services.Settings.DismissedUpdateVersion = release.Version;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Warn("Could not show new update available dialog.", ex);
+                }
+                finally
+                {
+                    _dialogGate.Release();
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Background update check failed.", ex);
+        }
+    }
+
+    private async Task ApplyOrOpenStoreUpdateAsync(AvailableReleaseInfo release)
+    {
+        try
+        {
+            if (release.StoreUpdates is { Count: > 0 } && _window is not null)
+            {
+                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(_window);
+                var context = StoreContext.GetDefault();
+                WinRT.Interop.InitializeWithWindow.Initialize(context, hwnd);
+                await context.RequestDownloadAndInstallStorePackageUpdatesAsync(release.StoreUpdates);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Inline Store update install fell back to Microsoft Store URI.", ex);
+        }
+
+        try
+        {
+            await Windows.System.Launcher.LaunchUriAsync(new Uri($"ms-windows-store://pdp/?ProductId={UpdateCheckService.StoreProductId}"));
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Failed to open Microsoft Store PDP.", ex);
         }
     }
 

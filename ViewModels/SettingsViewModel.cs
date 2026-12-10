@@ -49,8 +49,17 @@ public sealed class SettingsViewModel : ObservableObject
     public IReadOnlyList<string> DailyGoalOptions { get; } = ["2 hours", "3 hours", "4 hours", "6 hours", "8 hours"];
     public string CurrentVersionDisplay { get; }
 
-    public IReadOnlyList<ReleaseNoteItem> ReleaseNotes { get; } =
+    public static IReadOnlyList<ReleaseNoteItem> LatestReleaseNotes { get; } =
     [
+        new ReleaseNoteItem(
+            "v1.1.5",
+            "Strict Top Websites Tracking, Background Crash Fix, Softer Dark Opacity & Update Alerts",
+            [
+                "• Strict website URL detection: inspects browser address bars across Chrome, Edge, Brave, Firefox, Opera, and Vivaldi so websites whose page title omits the domain still count accurately under Top websites.",
+                "• Eliminated silent background crashes and UI freezes by replacing unsafe COM pointers with .NET 8 source-generated COM, running Dashboard queries off the UI thread, and pausing hidden tray timers.",
+                "• Reduced Dark theme card, gradient, button, and subtle-surface opacities for a lighter, cleaner Ember appearance.",
+                "• Added automatic What's New & new Store update release popup notifications plus updated release notes."
+            ]),
         new ReleaseNoteItem(
             "v1.1.3",
             "Instant Focus Start, Centered Preloader, Study YouTube & Background Sync",
@@ -61,6 +70,8 @@ public sealed class SettingsViewModel : ObservableObject
                 "• Floating Mini Widget now displays active Focus countdown during Focus sessions, Hourly Activity shows AM/PM labels, and unchecked Distracting Apps no longer blocks Discord."
             ])
     ];
+
+    public IReadOnlyList<ReleaseNoteItem> ReleaseNotes => LatestReleaseNotes;
 
     public SettingsViewModel(AppServices services)
     {
@@ -388,7 +399,11 @@ public sealed class SettingsViewModel : ObservableObject
         }
         catch (COMException)
         {
-            UpdateStatusMessage = $"Store update check is unavailable on local/sideloaded builds ({CurrentVersionDisplay}). Use Open Store to view published releases.";
+            var fallbackRelease = await UpdateCheckService.CheckForNewReleaseAsync();
+            if (fallbackRelease is not null)
+                UpdateStatusMessage = $"Update v{fallbackRelease.Version} has been released! Click Open Store to update.";
+            else
+                UpdateStatusMessage = $"You're on the latest known version ({CurrentVersionDisplay}).";
         }
         catch (Exception ex)
         {

@@ -16,48 +16,48 @@
                     <SolidColorBrush x:Key="PageBackgroundBrush" Color="#0E0A08" />
                     <SolidColorBrush x:Key="NavRailBackgroundBrush" Color="#140D0A" />
                     <LinearGradientBrush x:Key="CardBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#281A14" Offset="0" />
-                        <GradientStop Color="#1D1411" Offset="0.035" />
-                        <GradientStop Color="#2B1A12" Offset="1" />
+                        <GradientStop Color="#9E281A14" Offset="0" />
+                        <GradientStop Color="#881D1411" Offset="0.035" />
+                        <GradientStop Color="#9E2B1A12" Offset="1" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="CardSolidBrush" Color="#1D1411" />
+                    <SolidColorBrush x:Key="CardSolidBrush" Color="#991D1411" />
                     <LinearGradientBrush x:Key="CardBorderBrush" StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="#423027" Offset="0" />
-                        <GradientStop Color="#34251E" Offset="0.16" />
-                        <GradientStop Color="#34251E" Offset="1" />
+                        <GradientStop Color="#8C423027" Offset="0" />
+                        <GradientStop Color="#6E34251E" Offset="0.16" />
+                        <GradientStop Color="#6E34251E" Offset="1" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="CardBorderSolidBrush" Color="#34251E" />
-                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#D9241712" />
+                    <SolidColorBrush x:Key="CardBorderSolidBrush" Color="#7034251E" />
+                    <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#78241712" />
                     <SolidColorBrush x:Key="PrimaryTextBrush" Color="#EDE3DC" />
                     <SolidColorBrush x:Key="SecondaryTextBrush" Color="#9E8D81" />
-                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#D9FF8A1F" />
-                    <SolidColorBrush x:Key="FocusBlueBrush" Color="#D9FF8A1F" />
+                    <SolidColorBrush x:Key="AccentSolidBrush" Color="#CCFF8A1F" />
+                    <SolidColorBrush x:Key="FocusBlueBrush" Color="#CCFF8A1F" />
                     <SolidColorBrush x:Key="HeroForegroundBrush" Color="#F5FFFFFF" />
                     <SolidColorBrush x:Key="HeroSubtleForegroundBrush" Color="#DBFFFFFF" />
-                    <SolidColorBrush x:Key="HeroTrackBrush" Color="#3B000000" />
-                    <SolidColorBrush x:Key="BarTrackBrush" Color="#2E1F18" />
-                    <SolidColorBrush x:Key="SuccessBrush" Color="#D934D399" />
-                    <SolidColorBrush x:Key="WarningBrush" Color="#D9FBBF24" />
-                    <SolidColorBrush x:Key="DangerBrush" Color="#D9EF4444" />
-                    <SolidColorBrush x:Key="WeeklyBarDefaultBrush" Color="#4A2D1F" />
-                    <SolidColorBrush x:Key="WeeklyBarSelectedStartBrush" Color="#34D399" />
-                    <SolidColorBrush x:Key="WeeklyBarSelectedEndBrush" Color="#16A34A" />
-                    <SolidColorBrush x:Key="WeeklyBarSelectedGlowBrush" Color="#9034D399" />
-                    <SolidColorBrush x:Key="WeeklyAreaStrokeBrush" Color="#CCFF8A1F" />
-                    <SolidColorBrush x:Key="WeeklyAreaFillTopBrush" Color="#59FF8A1F" />
+                    <SolidColorBrush x:Key="HeroTrackBrush" Color="#33000000" />
+                    <SolidColorBrush x:Key="BarTrackBrush" Color="#7A2E1F18" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="#CC34D399" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#CCFBBF24" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#CCEF4444" />
+                    <SolidColorBrush x:Key="WeeklyBarDefaultBrush" Color="#B84A2D1F" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedStartBrush" Color="#E634D399" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedEndBrush" Color="#E616A34A" />
+                    <SolidColorBrush x:Key="WeeklyBarSelectedGlowBrush" Color="#5C34D399" />
+                    <SolidColorBrush x:Key="WeeklyAreaStrokeBrush" Color="#B8FF8A1F" />
+                    <SolidColorBrush x:Key="WeeklyAreaFillTopBrush" Color="#45FF8A1F" />
                     <SolidColorBrush x:Key="WeeklyAreaFillBottomBrush" Color="#00FF8A1F" />
 
                     <LinearGradientBrush x:Key="AccentGradientBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FFA24A" Offset="0" />
-                        <GradientStop Color="#C2410C" Offset="1" />
+                        <GradientStop Color="#D9FFA24A" Offset="0" />
+                        <GradientStop Color="#D9C2410C" Offset="1" />
                     </LinearGradientBrush>
-                    <!-- Hero orange gradient tuned gently for softer glow and >= 4.5:1 contrast -->
+                    <!-- Hero orange gradient tuned gently for softer opacity and >= 4.5:1 contrast -->
                     <LinearGradientBrush x:Key="HeroGradientBrush" StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#BA430C" Offset="0" />
-                        <GradientStop Color="#AD380C" Offset="0.45" />
-                        <GradientStop Color="#8D2F10" Offset="1" />
+                        <GradientStop Color="#A8BA430C" Offset="0" />
+                        <GradientStop Color="#9EAD380C" Offset="0.45" />
+                        <GradientStop Color="#948D2F10" Offset="1" />
                     </LinearGradientBrush>
-                    <SolidColorBrush x:Key="HeroBorderBrush" Color="#75FFA24A" />
+                    <SolidColorBrush x:Key="HeroBorderBrush" Color="#4DFFA24A" />
                     <LinearGradientBrush x:Key="AuroraGlowBrush" StartPoint="0,0" EndPoint="1,1">
                         <GradientStop Color="#FFA24A" Offset="0" />
                         <GradientStop Color="#FF8A1F" Offset="0.5" />
@@ -101,11 +101,11 @@
                     <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#FFA24A" />
                     <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#C2410C" />
                     <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
-                    <SolidColorBrush x:Key="ButtonBackground" Color="#1D1411" />
-                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#2B1A12" />
-                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#342219" />
-                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#3A2A22" />
-                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#FF8A1F" />
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#8C1D1411" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#A62B1A12" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#BA342219" />
+                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#783A2A22" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#CCFF8A1F" />
                     <SolidColorBrush x:Key="ButtonForeground" Color="#F6EEE8" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#FF8A1F" />
                     <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="#FF8A1F" />
@@ -118,7 +118,7 @@
                     <SolidColorBrush x:Key="NavigationViewItemForegroundPointerOver" Color="#F6EEE8" />
                     <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#140D0A" />
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#140D0A" />
-                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#D9FF8A1F" />
+                    <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#BFFF8A1F" />
                     <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#FF8A1F" />
                     <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#C2410C" />
                     <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#F5FFFFFF" />

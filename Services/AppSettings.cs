@@ -34,6 +34,8 @@ public sealed class AppSettings
     private const string StrictModeKey = "Focus.StrictMode";
     private const string SelectedMinutesKey = "Focus.SelectedMinutes";
     private const string HasInitializedStartupKey = "Settings.HasInitializedStartup";
+    private const string LastSeenAppVersionKey = "Updates.LastSeenAppVersion";
+    private const string DismissedUpdateVersionKey = "Updates.DismissedUpdateVersion";
 
     private static ApplicationDataContainer Values => ApplicationData.Current.LocalSettings;
 
@@ -211,6 +213,18 @@ public sealed class AppSettings
     {
         get => GetBool(HasInitializedStartupKey, false);
         set => Values.Values[HasInitializedStartupKey] = value;
+    }
+
+    public string LastSeenAppVersion
+    {
+        get => GetString(LastSeenAppVersionKey);
+        set => Values.Values[LastSeenAppVersionKey] = value ?? string.Empty;
+    }
+
+    public string DismissedUpdateVersion
+    {
+        get => GetString(DismissedUpdateVersionKey);
+        set => Values.Values[DismissedUpdateVersionKey] = value ?? string.Empty;
     }
 
     public string[] GetStudyTopicList()

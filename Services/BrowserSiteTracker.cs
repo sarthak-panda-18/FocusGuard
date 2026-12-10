@@ -17,20 +17,37 @@ public sealed partial class BrowserSiteTracker
     private static readonly HashSet<string> BrowserProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
         "brave", "chrome", "msedge", "msedge_proxy", "chrome_proxy",
-        "firefox", "opera", "vivaldi", "arc", "waterfox", "zen", "librewolf"
+        "firefox", "opera", "opera_gx", "vivaldi", "arc", "waterfox", "zen", "librewolf",
+        "chromium", "thorium", "floorp", "comet", "yandex", "browser", "whale", "duckduckgo",
+        "tor", "midori", "slimjet", "centbrowser", "maxthon"
     };
 
     private static readonly string[] BrowserSuffixes =
     [
-        " - Brave", " - Google Chrome", " - Microsoft Edge", " — Mozilla Firefox",
-        " - Mozilla Firefox", " - Opera", " - Vivaldi", " - Arc", " - Waterfox",
-        " - Zen Browser", " - LibreWolf", " - Chromium"
+        " - Brave", " - Google Chrome", " - Microsoft Edge", " - Microsoft\u200B Edge",
+        " — Mozilla Firefox", " - Mozilla Firefox", " - Opera GX", " - Opera",
+        " - Vivaldi", " - Arc", " - Waterfox", " - Zen Browser", " - LibreWolf",
+        " - Chromium", " - Floorp", " - Thorium", " - Comet"
     ];
 
     private static readonly (string Keyword, string Domain, AppCategory Category)[] BrandRules =
     [
         ("playauctiongame", "playauctiongame.com", AppCategory.Games),
         ("play auction game", "playauctiongame.com", AppCategory.Games),
+        ("codeshare", "codeshare.io", AppCategory.Development),
+        ("codepen", "codepen.io", AppCategory.Development),
+        ("replit", "replit.com", AppCategory.Development),
+        ("hackerrank", "hackerrank.com", AppCategory.Development),
+        ("codechef", "codechef.com", AppCategory.Development),
+        ("codeforces", "codeforces.com", AppCategory.Development),
+        ("geeksforgeeks", "geeksforgeeks.org", AppCategory.Development),
+        ("w3schools", "w3schools.com", AppCategory.Development),
+        ("coursera", "coursera.org", AppCategory.Productivity),
+        ("udemy", "udemy.com", AppCategory.Productivity),
+        ("cricbuzz", "cricbuzz.com", AppCategory.Entertainment),
+        ("jiocinema", "jiocinema.com", AppCategory.Entertainment),
+        ("flipkart", "flipkart.com", AppCategory.Browsers),
+        ("zerodha", "kite.zerodha.com", AppCategory.Productivity),
         ("youtube", "youtube.com", AppCategory.Entertainment),
         ("netflix", "netflix.com", AppCategory.Entertainment),
         ("twitch", "twitch.tv", AppCategory.Entertainment),
@@ -131,6 +148,7 @@ public sealed partial class BrowserSiteTracker
     private ResolvedBrowserSite? _lastResolved;
     private long _lastUiaProbeMs;
     private long _lastNullRetryMs;
+    private long _lastPeriodicVerifyMs;
 
     public static bool IsBrowserProcess(string processName) =>
         !string.IsNullOrWhiteSpace(processName) && BrowserProcesses.Contains(processName);
@@ -148,32 +166,46 @@ public sealed partial class BrowserSiteTracker
             return null;
 
         var nowMs = Environment.TickCount64;
+        var cleanTitle = StripBrowserSuffixes(title);
+        var hasExplicitDomain = DomainTokenRegex().IsMatch(cleanTitle);
         var sameWindowAndTitle = hwnd == _lastHwnd && title.Equals(_lastTitle, StringComparison.Ordinal);
-        if (sameWindowAndTitle && (_lastResolved is not null || (nowMs - _lastNullRetryMs) < 5000))
-            return _lastResolved;
+
+        if (sameWindowAndTitle)
+        {
+            if (_lastResolved is not null)
+            {
+                // Re-verify URL every 5s when title lacks an explicit domain to catch SPA/same-title navigations.
+                if (hasExplicitDomain || (nowMs - _lastPeriodicVerifyMs) < 5000)
+                    return _lastResolved;
+            }
+            else if ((nowMs - _lastNullRetryMs) < 800)
+            {
+                return null;
+            }
+        }
 
         string? addressBarText = null;
-        var cleanTitle = StripBrowserSuffixes(title);
-
-        // If the window title doesn't already print an explicit domain (or looks like a generic
-        // web app / game title), probe the browser address bar safely on our MTA COM worker.
-        if (!string.IsNullOrWhiteSpace(cleanTitle) &&
-            !cleanTitle.Equals("New Tab", StringComparison.OrdinalIgnoreCase) &&
-            !DomainTokenRegex().IsMatch(cleanTitle))
+        if (!string.IsNullOrWhiteSpace(cleanTitle) && !hasExplicitDomain)
         {
-            if (sameWindowAndTitle || (nowMs - _lastUiaProbeMs) >= 350)
+            if (sameWindowAndTitle || (nowMs - _lastUiaProbeMs) >= 120)
             {
                 _lastUiaProbeMs = nowMs;
                 _lastNullRetryMs = nowMs;
-                addressBarText = BrowserAddressBarReader.TryReadAddressBarText(hwnd, timeoutMs: 160);
+                _lastPeriodicVerifyMs = nowMs;
+                addressBarText = BrowserAddressBarReader.TryReadAddressBarText(hwnd, timeoutMs: 220);
             }
         }
-        else if (sameWindowAndTitle)
+        else
         {
             _lastNullRetryMs = nowMs;
+            _lastPeriodicVerifyMs = nowMs;
         }
 
         var resolved = ResolveFromTitleAndUrl(title, addressBarText);
+        // Keep previous valid resolution if a periodic re-check timed out temporarily on same window+title.
+        if (resolved is null && sameWindowAndTitle && _lastResolved is not null)
+            return _lastResolved;
+
         _lastHwnd = hwnd;
         _lastTitle = title;
         _lastResolved = resolved;
@@ -206,7 +238,7 @@ public sealed partial class BrowserSiteTracker
             return false;
 
         var trimmed = rawUrl.Trim();
-        if (trimmed.Length > 2048 || trimmed.IndexOfAny([' ', '\t', '\r', '\n']) >= 0)
+        if (trimmed.Length > 2048 || trimmed.IndexOfAny(['\t', '\r', '\n']) >= 0)
             return false;
 
         foreach (var ignored in IgnoredUrlPrefixes)
@@ -223,11 +255,20 @@ public sealed partial class BrowserSiteTracker
             return false;
         }
 
-        // Reject bare email addresses (e.g. user@gmail.com) in web inputs.
-        if (!hasScheme && trimmed.Contains('@'))
+        // Allow decoded spaces inside query/path (e.g. "https://example.com/search?q=hello world"
+        // or "example.com/my page"), while rejecting spaces inside authority or search phrases.
+        var afterSchemeIdx = hasScheme ? trimmed.IndexOf("://", StringComparison.Ordinal) + 3 : 0;
+        var pathSplitIdx = trimmed.IndexOfAny(['/', '?', '#'], afterSchemeIdx);
+        var authoritySpan = pathSplitIdx >= 0 ? trimmed[afterSchemeIdx..pathSplitIdx] : trimmed[afterSchemeIdx..];
+        if (authoritySpan.Contains(' ') || string.IsNullOrWhiteSpace(authoritySpan))
             return false;
 
-        var candidate = hasScheme ? trimmed : "https://" + trimmed;
+        // Reject bare email addresses (e.g. user@gmail.com) in web inputs.
+        if (!hasScheme && authoritySpan.Contains('@'))
+            return false;
+
+        var cleanInput = pathSplitIdx >= 0 ? trimmed[..pathSplitIdx] : trimmed;
+        var candidate = hasScheme ? cleanInput : "https://" + cleanInput;
         if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
             return false;
 

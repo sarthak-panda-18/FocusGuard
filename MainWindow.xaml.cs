@@ -151,10 +151,20 @@ public sealed partial class MainWindow : Window
         FinishIntro();
     }
 
+    private volatile bool _introCompletedFired;
+
+    public bool IsIntroCompleted => _introCompletedFired;
+    public event Action? IntroFinished;
+
     private void FinishIntro()
     {
         StopIntroAudio();
         IntroOverlay.Visibility = Visibility.Collapsed;
+        if (!_introCompletedFired)
+        {
+            _introCompletedFired = true;
+            IntroFinished?.Invoke();
+        }
     }
 
     public void EnsureMaximized()
