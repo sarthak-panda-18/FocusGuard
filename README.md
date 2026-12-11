@@ -9,7 +9,7 @@ Windows 10 & Windows 11 screen-time tracker and Focus Mode companion built with 
 
 - **Screen Time Dashboard**: Tracks active foreground apps and browser domains locally in SQLite (`focusguard.db`) with real site favicons, 7-day trend charts, hourly breakdowns, unlock counts, and CSV export.
 - **Focus Mode & Strict Mode**: Quick presets (`25m`, `45m`, `60m`, `90m`), custom durations, Pomodoro work/break cycles, daily Focus Streak, floating mini widget, and Strict Mode locking the Stop button until completion.
-- **Website & Category Blocking**: Works unelevated (`asInvoker`) via active browser tab guarding and community `StevenBlack/hosts` extensions (`social-only`, `porn-only`, `gambling-only`) plus offline seeds and custom rules.
+- **Website & Category Blocking**: Works unelevated (`asInvoker`) via active browser tab guarding and community `StevenBlack/hosts` extensions (`social-only`, `safe-only`, `gambling-only`) plus offline seeds and custom rules.
 - **Study-Only YouTube**: 8-field subject catalog plus custom comma-separated topics that keep educational videos open while blocking YouTube Shorts, gaming, cartoons, and entertainment tabs.
 - **Distracting App Blocker & Wellness**: Closes selected distracting apps during Focus Mode and provides configurable 20-20-20 eye wellness reminders.
 
