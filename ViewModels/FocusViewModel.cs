@@ -1,6 +1,42 @@
+using System.Collections.ObjectModel;
 using FocusGuard.Services;
+using Microsoft.UI;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 
 namespace FocusGuard.ViewModels;
+
+public sealed class StudyFieldChipItem : ObservableObject
+{
+    private readonly Action _onChanged;
+    private bool _isSelected;
+    private bool _isEnabled = true;
+
+    public StudyFieldChipItem(string fieldName, bool isSelected, Action onChanged)
+    {
+        FieldName = fieldName;
+        _isSelected = isSelected;
+        _onChanged = onChanged;
+    }
+
+    public string FieldName { get; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (SetProperty(ref _isSelected, value))
+                _onChanged();
+        }
+    }
+
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set => SetProperty(ref _isEnabled, value);
+    }
+}
 
 public sealed class FocusViewModel : ObservableObject
 {
@@ -15,7 +51,6 @@ public sealed class FocusViewModel : ObservableObject
     private bool _strictMode;
     private bool _studyYouTubeOnly;
     private string _studyTopicsText = string.Empty;
-    private int _selectedStudyFieldIndex;
     private int _selectedStudySubjectIndex = -1;
     private bool _pomodoroEnabled;
     private string _pomodoroBreakText = "5";
@@ -39,61 +74,12 @@ public sealed class FocusViewModel : ObservableObject
     private string _streakMetaText = "Best: 0d • 0 completed";
     private string _streakHintText = "Finish without stopping to earn today's streak";
 
+    public ObservableCollection<StudyFieldChipItem> StudyFieldChips { get; } = [];
+
     public static IReadOnlyList<string> HourOptions { get; } =
         Enumerable.Range(0, 24).Select(h => $"{h:00}:00").ToArray();
 
-    private static readonly (string Field, string[] Subjects)[] StudyCatalog =
-    [
-        ("Computer Science & IT",
-        [
-            "Computer Networks", "Data Structures & Algorithms", "Database Management Systems",
-            "Operating Systems", "Object Oriented Programming", "Software Engineering",
-            "System Design", "Compiler Design", "Computer Architecture",
-            "Machine Learning", "Artificial Intelligence", "Deep Learning",
-            "Cybersecurity", "Cloud Computing", "Web Development", "Python", "Java", "C++", "SQL"
-        ]),
-        ("Engineering & Core",
-        [
-            "Engineering Mathematics", "Digital Electronics", "Signal Processing",
-            "Control Systems", "Thermodynamics", "Fluid Mechanics",
-            "Strength of Materials", "Electrical Circuits", "VLSI Design", "Embedded Systems"
-        ]),
-        ("Mathematics & Science",
-        [
-            "Mathematics", "Calculus", "Linear Algebra", "Probability & Statistics",
-            "Discrete Mathematics", "Differential Equations", "Physics", "Quantum Mechanics",
-            "Electromagnetism", "Organic Chemistry", "Inorganic Chemistry",
-            "Physical Chemistry", "Biology", "Biotechnology"
-        ]),
-        ("Medical & Healthcare",
-        [
-            "Human Anatomy", "Human Physiology", "Biochemistry", "Pathology",
-            "Pharmacology", "Microbiology", "Community Medicine", "General Medicine", "Surgery"
-        ]),
-        ("Commerce, Finance & Business",
-        [
-            "Financial Accounting", "Cost Accounting", "Microeconomics", "Macroeconomics",
-            "Corporate Finance", "Investment Analysis", "Marketing Management",
-            "Business Law", "Taxation", "Auditing"
-        ]),
-        ("Arts, Law & Humanities",
-        [
-            "World History", "Modern History", "Political Science", "Constitutional Law",
-            "Indian Polity", "Geography", "Sociology", "Psychology", "Philosophy", "English Literature"
-        ]),
-        ("Competitive Exams",
-        [
-            "GATE", "UPSC", "JEE", "NEET", "CAT", "GRE", "GMAT", "IELTS"
-        ]),
-        ("Languages & Design",
-        [
-            "Communication Skills", "Spanish", "French", "German", "Japanese",
-            "UI/UX Design", "Figma", "3D Modeling"
-        ])
-    ];
-
-    public static IReadOnlyList<string> StudyFieldOptions { get; } =
-        StudyCatalog.Select(c => c.Field).ToArray();
+    public static IReadOnlyList<string> StudyFieldOptions => StudyCatalog.AllFields;
 
     public FocusViewModel(AppServices services)
     {
@@ -105,6 +91,10 @@ public sealed class FocusViewModel : ObservableObject
         _strictMode = services.Settings.StrictModeEnabled;
         _studyYouTubeOnly = services.Settings.StudyYouTubeEnabled;
         _studyTopicsText = services.Settings.StudyYouTubeTopics;
+
+        var savedFields = services.Settings.GetStudyFieldList().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var field in StudyCatalog.AllFields)
+            StudyFieldChips.Add(new StudyFieldChipItem(field, savedFields.Contains(field), OnStudyFieldsSelectionChanged));
         _pomodoroEnabled = services.Settings.PomodoroEnabled;
         _pomodoroBreakText = services.Settings.PomodoroBreakMinutes.ToString();
         _selectedMinutes = _pomodoroEnabled
@@ -265,21 +255,54 @@ public sealed class FocusViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<string> CurrentFieldSubjects =>
-        StudyCatalog[Math.Clamp(_selectedStudyFieldIndex, 0, StudyCatalog.Length - 1)].Subjects;
-
-    public int SelectedStudyFieldIndex
+    public IReadOnlyList<string> CurrentFieldSubjects
     {
-        get => _selectedStudyFieldIndex;
-        set
+        get
         {
-            if (value >= 0 && value < StudyCatalog.Length && SetProperty(ref _selectedStudyFieldIndex, value))
-            {
-                _selectedStudySubjectIndex = -1;
-                OnPropertyChanged(nameof(CurrentFieldSubjects));
-                OnPropertyChanged(nameof(SelectedStudySubjectIndex));
-            }
+            var selected = StudyFieldChips.Where(c => c.IsSelected).Select(c => c.FieldName);
+            return StudyCatalog.GetSubjectsForFields(selected);
         }
+    }
+
+    public string SelectedStudyFieldsHint
+    {
+        get
+        {
+            var count = StudyFieldChips.Count(c => c.IsSelected);
+            var subjectCount = CurrentFieldSubjects.Count;
+            return count == 0
+                ? $"No field filter selected — showing all {subjectCount} subjects"
+                : $"{count} field{(count == 1 ? "" : "s")} active • {subjectCount} subjects auto-allowed on YouTube";
+        }
+    }
+
+    private void OnStudyFieldsSelectionChanged()
+    {
+        _services.Settings.StudyYouTubeFields = string.Join(", ",
+            StudyFieldChips.Where(c => c.IsSelected).Select(c => c.FieldName));
+        _selectedStudySubjectIndex = -1;
+        OnPropertyChanged(nameof(CurrentFieldSubjects));
+        OnPropertyChanged(nameof(SelectedStudySubjectIndex));
+        OnPropertyChanged(nameof(SelectedStudyFieldsHint));
+    }
+
+    public void AddAllSelectedFieldSubjects()
+    {
+        var subjects = CurrentFieldSubjects;
+        if (subjects.Count == 0) return;
+
+        var existing = StudyTopicsText
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0)
+            .ToList();
+
+        foreach (var s in subjects)
+        {
+            if (!existing.Any(x => x.Equals(s, StringComparison.OrdinalIgnoreCase)))
+                existing.Add(s);
+        }
+        StudyTopicsText = string.Join(", ", existing);
     }
 
     public int SelectedStudySubjectIndex
@@ -441,6 +464,27 @@ public sealed class FocusViewModel : ObservableObject
         }
     }
 
+    public Brush RingForegroundBrush
+    {
+        get
+        {
+            var dictKey = _services.Theme.IsDark ? "Dark" : "Light";
+            var brushKey = !_isActive
+                ? "AccentSolidBrush"
+                : (_services.Focus.Current?.IsPaused == true || _services.Focus.Current?.IsEmergencyBreak == true)
+                    ? "WarningBrush"
+                    : "SuccessBrush";
+            if (Application.Current.Resources.ThemeDictionaries.TryGetValue(dictKey, out var obj) &&
+                obj is ResourceDictionary dict &&
+                dict.TryGetValue(brushKey, out var val) &&
+                val is Brush b)
+            {
+                return b;
+            }
+            return new SolidColorBrush(Colors.Transparent);
+        }
+    }
+
     public string StatusTitle { get => _statusTitle; private set => SetProperty(ref _statusTitle, value); }
     public string CountdownText { get => _countdownText; private set => SetProperty(ref _countdownText, value); }
     public string CountdownSubtext { get => _countdownSubtext; private set => SetProperty(ref _countdownSubtext, value); }
@@ -455,15 +499,22 @@ public sealed class FocusViewModel : ObservableObject
 
     public void RefreshStreak()
     {
-        var stats = _services.Database.GetFocusStreakStats(DateOnly.FromDateTime(DateTime.Now));
-        StreakCountText = $"{stats.CurrentStreak} day{(stats.CurrentStreak == 1 ? "" : "s")} streak";
-        var freezeNote = stats.AvailableFreezes > 0 ? $" • {stats.AvailableFreezes} freeze" : string.Empty;
-        StreakMetaText = $"Best: {stats.LongestStreak}d • {stats.TotalSessions} completed{freezeNote}";
-        StreakHintText = stats.CompletedToday
-            ? "Today's streak is locked in! Extra sessions add to total count."
-            : stats.FreezeUsedYesterday
-                ? "Streak Freeze protected yesterday — finish a session today!"
-                : "Finish without stopping to earn today's streak (1 freeze / 7d).";
+        try
+        {
+            var stats = _services.Database.GetFocusStreakStats(DateOnly.FromDateTime(DateTime.Now));
+            StreakCountText = $"{stats.CurrentStreak} day{(stats.CurrentStreak == 1 ? "" : "s")} streak";
+            var freezeNote = stats.AvailableFreezes > 0 ? $" • {stats.AvailableFreezes} freeze" : string.Empty;
+            StreakMetaText = $"Best: {stats.LongestStreak}d • {stats.TotalSessions} completed{freezeNote}";
+            StreakHintText = stats.CompletedToday
+                ? "Today's streak is locked in! Extra sessions add to total count."
+                : stats.FreezeUsedYesterday
+                    ? "Streak Freeze protected yesterday — finish a session today!"
+                    : "Finish without stopping to earn today's streak (1 freeze / 7d).";
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("RefreshStreak failed.", ex);
+        }
     }
 
     public void SelectPreset(int minutes) => SelectedMinutes = minutes;
@@ -532,7 +583,10 @@ public sealed class FocusViewModel : ObservableObject
             SecondaryButtonVisibility = Microsoft.UI.Xaml.Visibility.Collapsed;
         }
 
+        foreach (var chip in StudyFieldChips)
+            chip.IsEnabled = CanEditSettings;
         OnPropertyChanged(nameof(CanClickPrimary));
+        OnPropertyChanged(nameof(RingForegroundBrush));
     }
 
     public async Task ToggleFocusAsync()
@@ -549,6 +603,11 @@ public sealed class FocusViewModel : ObservableObject
                     await _services.Focus.ResumeFromEmergencyAsync();
                     if (_services.Focus.Current is { } resumed)
                         MessageText = BuildActiveSessionMessage(resumed);
+                }
+                catch (Exception ex)
+                {
+                    MessageText = "Could not resume strict focus: " + ex.Message;
+                    AppLogger.Warn("ResumeFromEmergencyAsync failed.", ex);
                 }
                 finally
                 {
@@ -641,6 +700,11 @@ public sealed class FocusViewModel : ObservableObject
                 if (_services.Focus.Current is { } active)
                     MessageText = BuildActiveSessionMessage(active);
             }
+            catch (Exception ex)
+            {
+                MessageText = "Could not resume session: " + ex.Message;
+                AppLogger.Warn("ResumePausedAsync failed.", ex);
+            }
             finally
             {
                 IsBusy = false;
@@ -664,6 +728,11 @@ public sealed class FocusViewModel : ObservableObject
             MessageText = await _services.Focus.Lists.RefreshAsync()
                 ? "Updated Blocklists"
                 : "Could not reach remote host lists; using built-in and cached lists.";
+        }
+        catch (Exception ex)
+        {
+            MessageText = "Could not update blocklists: " + ex.Message;
+            AppLogger.Warn("RefreshBlocklistsAsync failed.", ex);
         }
         finally
         {

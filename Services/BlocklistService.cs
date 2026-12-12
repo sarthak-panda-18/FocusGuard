@@ -108,8 +108,24 @@ public sealed class BlocklistService
 
     public static IReadOnlyList<string> GetSeedDomains(Category cat) => Seed[cat];
 
+    private static string ResolveLocalFolderPath()
+    {
+        try
+        {
+            return ApplicationData.Current.LocalFolder.Path;
+        }
+        catch
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "FocusGuard");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
     private static string PathFor(Category c) =>
-        Path.Combine(ApplicationData.Current.LocalFolder.Path, $"blocklist-{c}.txt");
+        Path.Combine(ResolveLocalFolderPath(), $"blocklist-{c}.txt");
 
     public async Task<bool> RefreshAsync()
     {
@@ -163,7 +179,10 @@ public sealed class BlocklistService
         try
         {
             var text = await _http.GetStringAsync(Urls[cat]);
-            await File.WriteAllLinesAsync(PathFor(cat), ParseHosts(text));
+            var path = PathFor(cat);
+            var tmp = path + ".tmp";
+            await File.WriteAllLinesAsync(tmp, ParseHosts(text));
+            File.Move(tmp, path, overwrite: true);
             return true;
         }
         catch

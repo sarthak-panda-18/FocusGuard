@@ -19,11 +19,14 @@ public partial class App : Application
     private Timer? _backgroundTimer;
     private DispatcherQueue? _uiDispatcher;
     private MainWindow? _window;
+    private AppInstance? _singleInstance;
     private Views.FloatingWidgetWindow? _floatingWidget;
     private bool _isExiting;
     private int _tickCount;
     private int _bgTickBusy;
+    private int _trimBusy;
     private int _updateCheckStarted;
+    private bool _wasExistingInstall;
     private string? _pendingStartupNotice;
     private readonly SemaphoreSlim _dialogGate = new(1, 1);
 
@@ -77,6 +80,7 @@ public partial class App : Application
                 Exit();
                 return;
             }
+            _singleInstance = mainInstance;
             mainInstance.Activated += OnAppActivated;
 
             try
@@ -123,25 +127,39 @@ public partial class App : Application
             if (_services.Settings.ShowFloatingWidget)
                 SetFloatingWidgetVisible(true);
 
+            // Record whether this install already existed before this launch (to show "Updated" only after upgrades).
+            _wasExistingInstall = _services.Settings.HasInitializedStartup ||
+                                  !string.IsNullOrEmpty(_services.Settings.LastSeenAppVersion);
+
             // Auto-enable sign-in tray startup for new Store installs unless disabled by user or policy.
             if (!_services.Settings.HasInitializedStartup)
             {
-                _services.Settings.HasInitializedStartup = true;
                 try
                 {
                     var state = await _services.Startup.GetStateAsync();
                     if (state == Windows.ApplicationModel.StartupTaskState.Disabled)
-                        await _services.Startup.SetEnabledAsync(true);
+                        state = await _services.Startup.SetEnabledAsync(true);
+
+                    AppLogger.Info($"StartupTask auto-check state={state}.");
+                    if (state is Windows.ApplicationModel.StartupTaskState.Enabled
+                        or Windows.ApplicationModel.StartupTaskState.EnabledByPolicy
+                        or Windows.ApplicationModel.StartupTaskState.DisabledByUser
+                        or Windows.ApplicationModel.StartupTaskState.DisabledByPolicy)
+                    {
+                        _services.Settings.HasInitializedStartup = true;
+                    }
                 }
                 catch (Exception ex)
                 {
-                    AppLogger.Warn("Could not auto-enable Windows StartupTask.", ex);
+                    AppLogger.Warn("Could not auto-enable Windows StartupTask; will retry next launch.", ex);
                 }
             }
 
-            // When Windows launches FocusGuard via uap5:StartupTask (or --tray), stay in the tray silently.
+            // When Windows launches FocusGuard via uap5:StartupTask (or --tray), stay in the tray silently and trim RAM.
             if (!isSilentLaunch)
                 ShowMainWindow();
+            else
+                _ = TrimBackgroundMemoryAsync(delayMs: 3000);
         }
         catch (Exception ex)
         {
@@ -205,20 +223,32 @@ public partial class App : Application
         if (_window is null)
         {
             _window = new MainWindow(Services);
-            _window.IntroFinished += () => _ = ShowStartupAndUpdateDialogsAsync();
+            _window.IntroFinished += () =>
+            {
+                _ = ShowStartupAndUpdateDialogsAsync();
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(1200).ConfigureAwait(false);
+                    if (!_isExiting)
+                        TrimIdleMemoryNow(fullGc: false);
+                });
+            };
             _window.AppWindow.Closing += (appWin, closingArgs) =>
             {
                 if (!_isExiting && Services.Settings.MinimizeToTrayOnClose)
                 {
                     closingArgs.Cancel = true;
+                    _window.PrepareForTrayHide();
                     _window.Hide(enableEfficiencyMode: false);
                     _ = Task.Run(() => Services.Tracker.Flush());
+                    _ = TrimBackgroundMemoryAsync(delayMs: 450, secondPassDelayMs: 2200);
                 }
             };
             _window.Closed += (_, _) => _window = null;
         }
         else
         {
+            _window.RestoreContentIfCleared();
             _ = Task.Run(() => Services.Tracker.Flush());
         }
 
@@ -238,71 +268,106 @@ public partial class App : Application
         if (_services is null || _window is null || !_window.IsIntroCompleted)
             return;
 
-        if (!await _dialogGate.WaitAsync(0))
-            return;
-
-        try
-        {
-            if (_window.Content?.XamlRoot is not { } xamlRoot || !_window.AppWindow.IsVisible)
+            if (!await _dialogGate.WaitAsync(0))
                 return;
 
-            if (_pendingStartupNotice is { } notice)
+            try
             {
-                _pendingStartupNotice = null;
-                try
-                {
-                    var dlg = new ContentDialog
-                    {
-                        Title = "Session restore issue",
-                        Content = notice,
-                        CloseButtonText = "OK",
-                        XamlRoot = xamlRoot
-                    };
-                    await dlg.ShowAsync();
-                }
-                catch (Exception ex)
-                {
-                    AppLogger.Warn("Could not show startup notice dialog.", ex);
-                }
-            }
+                // Yield one brief beat after IntroOverlay collapses so initial page layout finishes cleanly.
+                await Task.Delay(120);
+                if (_isExiting || _window is null || !_window.IsAppWindowVisible || _window.Content?.XamlRoot is not { } xamlRoot)
+                    return;
 
-            // Show post-update changelog popup once after an update is installed.
-            var currentVer = UpdateCheckService.GetInstalledVersionString();
-            if (!string.Equals(Services.Settings.LastSeenAppVersion, currentVer, StringComparison.OrdinalIgnoreCase))
-            {
-                Services.Settings.LastSeenAppVersion = currentVer;
-                var latestNote = SettingsViewModel.LatestReleaseNotes.FirstOrDefault();
-                if (latestNote is not null && _window?.Content?.XamlRoot is { } updatedRoot && _window.AppWindow.IsVisible)
+                if (_pendingStartupNotice is { } notice)
                 {
+                    _pendingStartupNotice = null;
                     try
                     {
-                        var body = $"{latestNote.Headline}\n\n" + string.Join("\n", latestNote.Highlights);
-                        var updatedDlg = new ContentDialog
+                        var dlg = new ContentDialog
                         {
-                            Title = $"Focus-Guard Updated to {latestNote.Version}",
-                            Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
-                            PrimaryButtonText = "Got it",
-                            DefaultButton = ContentDialogButton.Primary,
-                            XamlRoot = updatedRoot
+                            Title = "Session restore issue",
+                            Content = notice,
+                            CloseButtonText = "OK",
+                            XamlRoot = xamlRoot
                         };
-                        await updatedDlg.ShowAsync();
+                        await dlg.ShowAsync();
                     }
                     catch (Exception ex)
                     {
-                        AppLogger.Warn("Could not show post-update changelog popup.", ex);
+                        AppLogger.Warn("Could not show startup notice dialog.", ex);
+                    }
+                }
+
+                // Show post-update changelog popup only after an update completes on an existing install (zero username prompt).
+                var currentVer = UpdateCheckService.GetInstalledVersionString();
+                var lastSeen = Services.Settings.LastSeenAppVersion;
+                var isUpgrade = _wasExistingInstall && !string.Equals(lastSeen, currentVer, StringComparison.OrdinalIgnoreCase);
+
+                if (!string.Equals(lastSeen, currentVer, StringComparison.OrdinalIgnoreCase))
+                    Services.Settings.LastSeenAppVersion = currentVer;
+
+                if (isUpgrade)
+                {
+                    var latestNote = SettingsViewModel.LatestReleaseNotes.FirstOrDefault();
+                    if (latestNote is not null && !_isExiting && _window is not null &&
+                        _window.IsAppWindowVisible && _window.Content?.XamlRoot is { } updatedRoot)
+                    {
+                        try
+                        {
+                            var body = $"{latestNote.Headline}\n\n" + string.Join("\n", latestNote.Highlights);
+                            var updatedDlg = new ContentDialog
+                            {
+                                Title = $"Focus-Guard Updated to {latestNote.Version}",
+                                Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
+                                PrimaryButtonText = "Got it",
+                                DefaultButton = ContentDialogButton.Primary,
+                                XamlRoot = updatedRoot
+                            };
+                            await updatedDlg.ShowAsync();
+                        }
+                        catch (Exception ex)
+                        {
+                            AppLogger.Warn("Could not show post-update changelog popup.", ex);
+                        }
                     }
                 }
             }
-        }
-        finally
-        {
-            _dialogGate.Release();
+            finally
+            {
+                _dialogGate.Release();
+            }
+
+            // Check once per session in the background if Microsoft Store / remote manifest has a newer release.
+            if (Interlocked.Exchange(ref _updateCheckStarted, 1) == 0)
+                _ = CheckAndPromptNewReleaseAsync();
         }
 
-        // Check once per session in the background if Microsoft Store / remote manifest has a newer release.
-        if (Interlocked.Exchange(ref _updateCheckStarted, 1) == 0)
-            _ = CheckAndPromptNewReleaseAsync();
-    }
+        public async Task<ContentDialogResult?> ShowContentDialogSafeAsync(ContentDialog dialog)
+        {
+            if (_isExiting) return null;
+
+            await _dialogGate.WaitAsync();
+            try
+            {
+                if (_isExiting || _window is null || !_window.IsAppWindowVisible)
+                    return null;
+
+                dialog.XamlRoot ??= _window.Content?.XamlRoot;
+                if (dialog.XamlRoot is null)
+                    return null;
+
+                return await dialog.ShowAsync();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn("ContentDialog display skipped or interrupted.", ex);
+                return null;
+            }
+            finally
+            {
+                _dialogGate.Release();
+            }
+        }
 
     private async Task CheckAndPromptNewReleaseAsync()
     {
@@ -317,13 +382,13 @@ public partial class App : Application
 
             _uiDispatcher?.TryEnqueue(async () =>
             {
-                if (_window is null || !_window.IsIntroCompleted || !_window.AppWindow.IsVisible || _isExiting)
+                if (_window is null || !_window.IsIntroCompleted || !_window.IsAppWindowVisible || _isExiting)
                     return;
 
                 await _dialogGate.WaitAsync();
                 try
                 {
-                    if (_window?.Content?.XamlRoot is not { } xamlRoot || !_window.AppWindow.IsVisible)
+                    if (_isExiting || _window is null || !_window.IsAppWindowVisible || _window.Content?.XamlRoot is not { } xamlRoot)
                         return;
 
                     var details = release.Highlights.Count > 0
@@ -400,7 +465,7 @@ public partial class App : Application
 
     public void SetFloatingWidgetVisible(bool visible)
     {
-        if (_services is null) return;
+        if (_services is null || _isExiting) return;
         _services.Settings.ShowFloatingWidget = visible;
 
         if (visible)
@@ -416,7 +481,7 @@ public partial class App : Application
         {
             var widget = _floatingWidget;
             _floatingWidget = null;
-            widget?.Close();
+            try { widget?.Close(); } catch { }
         }
     }
 
@@ -427,16 +492,41 @@ public partial class App : Application
         CleanupAndExit();
     }
 
+    public void RestartApplication()
+    {
+        if (_isExiting) return;
+        _isExiting = true;
+
+        var timer = _backgroundTimer;
+        _backgroundTimer = null;
+        try { timer?.Dispose(); } catch { }
+
+        try { _services?.Tracker.Flush(); } catch { }
+        try { _tray?.Dispose(); } catch { }
+        try { _services?.Dispose(); } catch { }
+        try { _floatingWidget?.Close(); } catch { }
+        try { _singleInstance?.UnregisterKey(); } catch { }
+
+        var restartResult = AppInstance.Restart(string.Empty);
+        if (restartResult != global::Windows.ApplicationModel.Core.AppRestartFailureReason.RestartPending)
+        {
+            try
+            {
+                var exe = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exe))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true });
+            }
+            catch { }
+            try { _window?.Close(); } catch { }
+            Exit();
+        }
+    }
+
     private void CleanupAndExit()
     {
         var timer = _backgroundTimer;
         _backgroundTimer = null;
-        if (timer is not null)
-        {
-            using var drained = new ManualResetEvent(false);
-            if (timer.Dispose(drained))
-                drained.WaitOne(TimeSpan.FromSeconds(3));
-        }
+        try { timer?.Dispose(); } catch { }
 
         try { _services?.Tracker.Flush(); } catch (Exception ex) { AppLogger.Warn("Flush failed during shutdown.", ex); }
         try { _tray?.Dispose(); } catch (Exception ex) { AppLogger.Warn("Tray dispose failed during shutdown.", ex); }
@@ -467,6 +557,13 @@ public partial class App : Application
                 AppLogger.Info($"Background tick #{tick}: counting={_services.Tracker.IsCounting}, idle={_services.Tracker.CurrentIdleSeconds:F1}s, todayTotal={todayTotal}s");
             }
 
+            // Periodically trim standby/SQLite pages when minimized or silent in the tray so RAM stays low over long sessions.
+            if (tick % 30 == 0 && (_window is null || !_window.IsAppWindowVisible))
+            {
+                var fullCollect = tick % 120 == 0;
+                _ = Task.Run(() => TrimIdleMemoryNow(fullCollect));
+            }
+
             if (tick % 5 == 0)
                 _uiDispatcher?.TryEnqueue(() => _tray?.UpdateStatus());
         }
@@ -492,6 +589,66 @@ public partial class App : Application
         }
     }
 
+    private async Task TrimBackgroundMemoryAsync(int delayMs, int secondPassDelayMs = 0)
+    {
+        try
+        {
+            await Task.Delay(delayMs).ConfigureAwait(false);
+            TrimIdleMemoryNow(fullGc: true);
+
+            if (secondPassDelayMs > 0 && !_isExiting && (_window is null || !_window.IsAppWindowVisible))
+            {
+                await Task.Delay(secondPassDelayMs).ConfigureAwait(false);
+                if (!_isExiting && (_window is null || !_window.IsAppWindowVisible))
+                    TrimIdleMemoryNow(fullGc: true);
+            }
+        }
+        catch
+        {
+            // Memory trimming is best-effort.
+        }
+    }
+
+    private void TrimIdleMemoryNow(bool fullGc)
+    {
+        if (Interlocked.CompareExchange(ref _trimBusy, 1, 0) != 0)
+            return;
+        try
+        {
+            if (fullGc)
+            {
+                _services?.Database.TrimMemory();
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                GC.WaitForPendingFinalizers();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                CoFreeUnusedLibraries();
+            }
+            else
+            {
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
+            }
+            SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1));
+        }
+        catch
+        {
+            // Memory trimming is best-effort.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _trimBusy, 0);
+        }
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern void CoFreeUnusedLibraries();
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr dwMinimumWorkingSetSize, IntPtr dwMaximumWorkingSetSize);
 }

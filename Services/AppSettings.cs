@@ -26,6 +26,7 @@ public sealed class AppSettings
     private const string DailyFocusGoalKey = "Dashboard.DailyFocusGoalMinutes";
     private const string ShowFloatingWidgetKey = "Widget.ShowFloatingWidget";
     private const string StudyYouTubeEnabledKey = "Focus.StudyYouTubeEnabled";
+    private const string StudyYouTubeFieldsKey = "Focus.StudyYouTubeFields";
     private const string StudyYouTubeTopicsKey = "Focus.StudyYouTubeTopics";
     private const string BlockSocialKey = "Focus.BlockSocial";
     private const string BlockAdultKey = "Focus.BlockAdult";
@@ -36,6 +37,7 @@ public sealed class AppSettings
     private const string HasInitializedStartupKey = "Settings.HasInitializedStartup";
     private const string LastSeenAppVersionKey = "Updates.LastSeenAppVersion";
     private const string DismissedUpdateVersionKey = "Updates.DismissedUpdateVersion";
+    private const string UserNameKey = "Profile.UserName";
 
     private static ApplicationDataContainer Values => ApplicationData.Current.LocalSettings;
 
@@ -167,6 +169,12 @@ public sealed class AppSettings
         set => Values.Values[StudyYouTubeEnabledKey] = value;
     }
 
+    public string StudyYouTubeFields
+    {
+        get => GetString(StudyYouTubeFieldsKey);
+        set => Values.Values[StudyYouTubeFieldsKey] = value ?? string.Empty;
+    }
+
     public string StudyYouTubeTopics
     {
         get => GetString(StudyYouTubeTopicsKey);
@@ -227,12 +235,53 @@ public sealed class AppSettings
         set => Values.Values[DismissedUpdateVersionKey] = value ?? string.Empty;
     }
 
+    public string UserName
+    {
+        get => GetString(UserNameKey);
+        set
+        {
+            var clean = (value ?? string.Empty).Trim();
+            if (clean.Length > 40) clean = clean[..40].Trim();
+            Values.Values[UserNameKey] = clean;
+        }
+    }
+
+    public static string FormatGreetingPrefix(int hour, string? userName)
+    {
+        var baseGreeting = hour switch
+        {
+            < 12 => "Good morning",
+            < 17 => "Good afternoon",
+            _ => "Good evening"
+        };
+        var clean = userName?.Trim();
+        return string.IsNullOrEmpty(clean) ? baseGreeting : $"{baseGreeting}, {clean}";
+    }
+
+    public string[] GetStudyFieldList()
+    {
+        return StudyYouTubeFields
+            .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     public string[] GetStudyTopicList()
     {
-        return StudyYouTubeTopics
+        var customTopics = StudyYouTubeTopics
             .Split([',', ';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Select(s => s.Trim().ToLowerInvariant())
-            .Where(s => s.Length >= 2)
+            .Where(s => s.Length >= 2);
+
+        var selectedFields = GetStudyFieldList();
+        var fieldSubjects = selectedFields.Length > 0
+            ? StudyCatalog.GetSubjectsForFields(selectedFields).Select(s => s.ToLowerInvariant())
+            : Enumerable.Empty<string>();
+
+        return customTopics
+            .Concat(fieldSubjects)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }

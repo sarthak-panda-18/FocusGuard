@@ -17,11 +17,13 @@ public sealed partial class MainWindow : Window
 {
     private readonly AppServices _services;
     private readonly DispatcherQueueTimer _headerTimer;
+    private readonly SolidColorBrush _transparentBrush = new(Microsoft.UI.Colors.Transparent);
     private DispatcherQueueTimer? _introFallbackTimer;
     private MediaPlayer? _introPlayer;
     private string _currentTag = "dashboard";
     private bool _introStarted;
     private bool _introBegan;
+    private bool _isClosed;
     private IntPtr _bigIconHandle;
     private IntPtr _smallIconHandle;
 
@@ -52,14 +54,23 @@ public sealed partial class MainWindow : Window
         IntroOverlay.Loaded += OnIntroOverlayLoaded;
         Closed += (_, _) =>
         {
+            _isClosed = true;
+            _headerTimer.Stop();
             _introFallbackTimer?.Stop();
+            _services.Theme.ThemeChanged -= OnThemeChanged;
             StopIntroAudio();
             if (_bigIconHandle != IntPtr.Zero) { DestroyIcon(_bigIconHandle); _bigIconHandle = IntPtr.Zero; }
             if (_smallIconHandle != IntPtr.Zero) { DestroyIcon(_smallIconHandle); _smallIconHandle = IntPtr.Zero; }
         };
 
         UpdateHeaderStatus();
-        NavigateTo("dashboard");
+        UpdateNavPillVisuals();
+        // Defer initial Dashboard + SkiaSharp chart creation by one dispatch turn so the window paints immediately.
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (!_isClosed && ContentFrame.Content is null)
+                NavigateTo(_currentTag);
+        });
     }
 
     private volatile bool _introStopped;
@@ -90,7 +101,7 @@ public sealed partial class MainWindow : Window
                 if (_introStopped) return;
                 player = new MediaPlayer
                 {
-                    Volume = 0.65,
+                    Volume = 0.50,
                     IsLoopingEnabled = false,
                     AutoPlay = false,
                 };
@@ -119,14 +130,14 @@ public sealed partial class MainWindow : Window
 
     private void BeginIntroPlaybackAndStoryboard()
     {
-        if (_introBegan || _introStopped) return;
+        if (_isClosed || _introBegan || _introStopped) return;
         _introBegan = true;
 
         _introFallbackTimer?.Stop();
         _introFallbackTimer = null;
 
         try { _introPlayer?.Play(); } catch { StopIntroAudio(); }
-        IntroStoryboard.Begin();
+        try { IntroStoryboard.Begin(); } catch { FinishIntro(); }
     }
 
     private void StopIntroAudio()
@@ -147,60 +158,117 @@ public sealed partial class MainWindow : Window
 
     private void OnIntroSkipPressed(object sender, PointerRoutedEventArgs e)
     {
-        IntroStoryboard.Stop();
+        try { IntroStoryboard.Stop(); } catch { }
         FinishIntro();
     }
 
     private volatile bool _introCompletedFired;
 
     public bool IsIntroCompleted => _introCompletedFired;
+    public bool IsWindowClosed => _isClosed;
+    public bool IsAppWindowVisible
+    {
+        get
+        {
+            if (_isClosed) return false;
+            try { return AppWindow.IsVisible; }
+            catch { return false; }
+        }
+    }
     public event Action? IntroFinished;
 
     private void FinishIntro()
     {
         StopIntroAudio();
-        IntroOverlay.Visibility = Visibility.Collapsed;
+        if (!_isClosed)
+        {
+            try
+            {
+                IntroStoryboard.Stop();
+                IntroOverlay.Visibility = Visibility.Collapsed;
+                if (IntroGlow is not null)
+                    IntroGlow.Source = null;
+                RootGrid.Children.Remove(IntroOverlay);
+            }
+            catch { }
+        }
         if (!_introCompletedFired)
         {
             _introCompletedFired = true;
-            IntroFinished?.Invoke();
+            if (!_isClosed)
+                IntroFinished?.Invoke();
         }
+    }
+
+    public void PrepareForTrayHide()
+    {
+        if (_isClosed) return;
+        _headerTimer.Stop();
+        if (ContentFrame.CurrentSourcePageType != typeof(Page))
+        {
+            // Navigate to an empty lightweight Page so OnNavigatedFrom cleanly stops timers/charts and CurrentSourcePageType updates.
+            ContentFrame.Navigate(typeof(Page), null, new SuppressNavigationTransitionInfo());
+        }
+        ContentFrame.Content = null;
+        ContentFrame.BackStack.Clear();
+        ContentFrame.ForwardStack.Clear();
+    }
+
+    public void RestoreContentIfCleared()
+    {
+        if (_isClosed) return;
+        UpdateHeaderStatus();
+        _headerTimer.Start();
+        var current = ContentFrame.Content;
+        if (current is null || current.GetType() == typeof(Page))
+            NavigateTo(_currentTag);
     }
 
     public void EnsureMaximized()
     {
-        if (AppWindow.Presenter is OverlappedPresenter presenter &&
-            presenter.State != OverlappedPresenterState.Maximized)
+        if (_isClosed) return;
+        try
         {
-            presenter.Maximize();
+            if (AppWindow.Presenter is OverlappedPresenter presenter &&
+                presenter.State != OverlappedPresenterState.Maximized)
+            {
+                presenter.Maximize();
+            }
         }
+        catch { }
     }
 
-    public void NavigateToSection(string tag) => NavigateTo(tag);
+    public void NavigateToSection(string tag)
+    {
+        if (!_isClosed) NavigateTo(tag);
+    }
 
     private void OnNavPillClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: string tag })
+        if (!_isClosed && sender is Button { Tag: string tag })
             NavigateTo(tag);
     }
 
     private void NavigateTo(string tag)
     {
+        if (_isClosed) return;
         var oldIdx = _currentTag switch { "focus" => 1, "settings" => 2, _ => 0 };
         var newIdx = tag switch { "focus" => 1, "settings" => 2, _ => 0 };
-        var isInitial = ContentFrame.CurrentSourcePageType is null;
+        var isInitial = ContentFrame.Content is null ||
+                        ContentFrame.CurrentSourcePageType is null ||
+                        ContentFrame.CurrentSourcePageType == typeof(Page);
 
         _currentTag = tag;
-        var (pageType, title) = tag switch
+        var pageType = tag switch
         {
-            "focus" => (typeof(FocusPage), "Focus Mode"),
-            "settings" => (typeof(SettingsPage), "Settings"),
-            _ => (typeof(DashboardPage), "Dashboard"),
+            "focus" => typeof(FocusPage),
+            "settings" => typeof(SettingsPage),
+            _ => typeof(DashboardPage),
         };
 
-        PageHeaderTitle.Text = title;
+        UpdateHeaderStatus();
         UpdateNavPillVisuals();
-        if (ContentFrame.CurrentSourcePageType != pageType)
+        if (ContentFrame.Content is null || ContentFrame.Content.GetType() != pageType || ContentFrame.CurrentSourcePageType != pageType)
         {
             NavigationTransitionInfo transition = isInitial
                 ? new SuppressNavigationTransitionInfo()
@@ -211,11 +279,14 @@ public sealed partial class MainWindow : Window
                         : SlideNavigationTransitionEffect.FromLeft
                 };
             ContentFrame.Navigate(pageType, _services, transition);
+            if (isInitial)
+                ContentFrame.BackStack.Clear();
         }
     }
 
     private void UpdateNavPillVisuals()
     {
+        if (_isClosed) return;
         var isDark = Content is FrameworkElement root ? root.ActualTheme == ElementTheme.Dark : _services.Theme.IsDark;
         var dictKey = isDark ? "Dark" : "Light";
         if (!Application.Current.Resources.ThemeDictionaries.TryGetValue(dictKey, out var obj) ||
@@ -226,12 +297,11 @@ public sealed partial class MainWindow : Window
         var activeBorder = dict["HeroBorderBrush"] as Brush;
         var activeFg = dict["HeroForegroundBrush"] as Brush;
         var inactiveFg = dict["SecondaryTextBrush"] as Brush;
-        var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 
         void Apply(Button btn, FontIcon icon, TextBlock text, bool isSelected)
         {
-            btn.Background = isSelected ? activeBg : transparent;
-            btn.BorderBrush = isSelected ? activeBorder : transparent;
+            btn.Background = isSelected ? activeBg : _transparentBrush;
+            btn.BorderBrush = isSelected ? activeBorder : _transparentBrush;
             icon.Foreground = isSelected ? activeFg : inactiveFg;
             text.Foreground = isSelected ? activeFg : inactiveFg;
         }
@@ -258,6 +328,7 @@ public sealed partial class MainWindow : Window
 
     private void OnThemeChanged(bool isDark)
     {
+        if (_isClosed) return;
         UpdateThemeToggleIcon(isDark);
         UpdateNavPillVisuals();
         UpdateHeaderStatus();
@@ -265,19 +336,25 @@ public sealed partial class MainWindow : Window
 
     private void UpdateThemeToggleIcon(bool isDark)
     {
+        if (_isClosed) return;
         ThemeToggleIcon.Glyph = isDark ? "\uE706" : "\uE708";
     }
 
+    public void RefreshGreeting() => UpdateHeaderStatus();
+
     private void UpdateHeaderStatus()
     {
+        if (_isClosed) return;
         var now = DateTime.Now;
-        var greeting = now.Hour switch
+        var greeting = AppSettings.FormatGreetingPrefix(now.Hour, _services.Settings.UserName);
+        var sectionName = _currentTag switch
         {
-            < 12 => "Good morning",
-            < 17 => "Good afternoon",
-            _ => "Good evening"
+            "focus" => "Focus Mode",
+            "settings" => "Settings",
+            _ => "Dashboard"
         };
-        GreetingSubtext.Text = $"{greeting}  •  {now:ddd, MMM d}";
+        PageHeaderTitle.Text = greeting;
+        GreetingSubtext.Text = $"{sectionName}  •  {now:ddd, MMM d}";
 
         if (_services.Focus.IsActive && _services.Focus.Current is { } session)
         {

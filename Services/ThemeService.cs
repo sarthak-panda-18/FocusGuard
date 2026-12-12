@@ -32,6 +32,7 @@ public sealed class ThemeService
     public void Attach(Window window)
     {
         _window = window;
+        window.SystemBackdrop = null;
         if (window.Content is FrameworkElement root)
         {
             root.ActualThemeChanged += (_, _) => UpdateResolvedTheme();

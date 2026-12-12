@@ -11,7 +11,7 @@ namespace FocusGuard.ViewModels;
 
 public sealed record ReleaseNoteItem(string Version, string Headline, IReadOnlyList<string> Highlights);
 
-public sealed class SettingsViewModel : ObservableObject
+public sealed class SettingsViewModel : ObservableObject, IDisposable
 {
     private const string StoreProductId = "9NT95FD2SQLJ";
     private static readonly int[] IdleOptionsSeconds = [0, 60, 180, 300, 600, 900];
@@ -22,6 +22,7 @@ public sealed class SettingsViewModel : ObservableObject
 
     private readonly AppServices _services;
     private int _selectedThemeIndex;
+    private string _userDisplayName = string.Empty;
     private bool _startWithWindows;
     private bool _canToggleStartup = true;
     private bool _minimizeToTray;
@@ -40,6 +41,8 @@ public sealed class SettingsViewModel : ObservableObject
     private string _updateStatusMessage = "Checks Microsoft Store for newer Focus-Guard releases.";
     private bool _isCheckingUpdates;
     private bool _suppressStartupSync;
+    private bool _disposed;
+    private readonly Action<bool> _themeChangedHandler;
 
     public IReadOnlyList<string> ThemeOptions { get; } = ["System default", "Light", "Dark"];
     public IReadOnlyList<string> IdleOptions { get; } = ["Never (always count)", "1 minute", "3 minutes", "5 minutes", "10 minutes", "15 minutes"];
@@ -52,13 +55,23 @@ public sealed class SettingsViewModel : ObservableObject
     public static IReadOnlyList<ReleaseNoteItem> LatestReleaseNotes { get; } =
     [
         new ReleaseNoteItem(
-            "v1.1.5",
-            "Strict Top Websites Tracking, Background Crash Fix, Softer Dark Opacity & Update Alerts",
+            "v1.1.6",
+            "Classic Ember UI, Top Navigation Dock, Custom Date Picker & Brand Crest",
             [
-                "• Strict website URL detection: inspects browser address bars across Chrome, Edge, Brave, Firefox, Opera, and Vivaldi so websites whose page title omits the domain still count accurately under Top websites.",
-                "• Eliminated silent background crashes and UI freezes by replacing unsafe COM pointers with .NET 8 source-generated COM, running Dashboard queries off the UI thread, and pausing hidden tray timers.",
-                "• Reduced Dark theme card, gradient, button, and subtle-surface opacities for a lighter, cleaner Ember appearance.",
-                "• Added automatic What's New & new Store update release popup notifications plus updated release notes."
+                "• Kept the warm Ember v1.1.5 Bento layout and top segmented pill navigation bar across Dashboard, Focus Mode, and Settings.",
+                "• Added the custom Dashboard CalendarDatePicker, one-click Refresh and Restart app buttons, and per-app / per-site open counts.",
+                "• Renamed browser new-tab fallback (and launch hosts like search.brave.com) to 'Browser Tab' with high-DPI PNG icons.",
+                "• Finalized permanent FocusGuard shield crest across desktop taskbar, Store tiles, and splash screens."
+            ]),
+        new ReleaseNoteItem(
+            "v1.1.5",
+            "Multi-Field Study YouTube, Exact Website Totals, Low Background RAM & Stability Fix",
+            [
+                "• Multi-field Study-Only YouTube: select multiple academic fields together and add subjects across streams cleanly.",
+                "• 1:1 Website vs Browser totals: strict committed-URL extraction across browsers plus fallback accounting ensures Top websites sums directly to Total browser usage.",
+                "• Reduced background memory footprint (~80%+ RAM reduction when minimized to tray or launched silently) and hardened Windows boot lock-state recovery so startup tracking never stalls.",
+                "• Eliminated silent background ReadyToRun/ILLink crashes, fixed cold-start & tray reopen freezes, and added automatic release & What's New update popups.",
+                "• Added per-app and per-site open counts, full scrollable Top websites list (no cap), and Dashboard Refresh & Restart app controls."
             ]),
         new ReleaseNoteItem(
             "v1.1.3",
@@ -78,7 +91,29 @@ public sealed class SettingsViewModel : ObservableObject
         _services = services;
         CurrentVersionDisplay = ResolveInstalledVersionDisplay();
         SyncFromSettings();
-        _services.Theme.ThemeChanged += _ => SyncThemeIndex();
+        _themeChangedHandler = _ => SyncThemeIndex();
+        _services.Theme.ThemeChanged += _themeChangedHandler;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _services.Theme.ThemeChanged -= _themeChangedHandler;
+    }
+
+    public string UserDisplayName
+    {
+        get => _userDisplayName;
+        set
+        {
+            var next = value ?? string.Empty;
+            if (SetProperty(ref _userDisplayName, next))
+            {
+                _services.Settings.UserName = next;
+                App.CurrentApp.MainWindowInstance?.RefreshGreeting();
+            }
+        }
     }
 
     public int SelectedThemeIndex
@@ -202,21 +237,29 @@ public sealed class SettingsViewModel : ObservableObject
 
     public async Task ExportCsvAsync(nint windowHandle)
     {
-        _services.Tracker.Flush();
-        var picker = new FileSavePicker
+        try
         {
-            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-            SuggestedFileName = $"FocusGuard-ScreenTime-{DateTime.Now:yyyy-MM-dd}"
-        };
-        picker.FileTypeChoices.Add("CSV file", [".csv"]);
-        InitializeWithWindow.Initialize(picker, windowHandle);
+            _services.Tracker.Flush();
+            var picker = new FileSavePicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                SuggestedFileName = $"FocusGuard-ScreenTime-{DateTime.Now:yyyy-MM-dd}"
+            };
+            picker.FileTypeChoices.Add("CSV file", [".csv"]);
+            InitializeWithWindow.Initialize(picker, windowHandle);
 
-        var file = await picker.PickSaveFileAsync();
-        if (file is null) return;
+            var file = await picker.PickSaveFileAsync();
+            if (file is null) return;
 
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        await _services.Database.ExportCsvAsync(today.AddDays(-_services.Settings.RetentionDays), today, file.Path);
-        ExportMessage = $"Exported screen-time history to {file.Name}.";
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            await _services.Database.ExportCsvAsync(today.AddDays(-_services.Settings.RetentionDays), today, file.Path);
+            ExportMessage = $"Exported screen-time history to {file.Name}.";
+        }
+        catch (Exception ex)
+        {
+            ExportMessage = $"Could not export CSV: {ex.Message}";
+            AppLogger.Warn("ExportCsvAsync failed.", ex);
+        }
     }
 
     public bool ShowFloatingWidget
@@ -282,6 +325,7 @@ public sealed class SettingsViewModel : ObservableObject
     private void SyncFromSettings()
     {
         SyncThemeIndex();
+        _userDisplayName = _services.Settings.UserName;
         _minimizeToTray = _services.Settings.MinimizeToTrayOnClose;
         _muteIntroSound = _services.Settings.MuteIntroSound;
         _showFloatingWidget = _services.Settings.ShowFloatingWidget;

@@ -215,16 +215,13 @@ internal static class BrowserAddressBarReader
                             if (BrowserSiteTracker.TryExtractHostFromUrl(val, out _))
                             {
                                 if (controlType == UIA_DocumentControlTypeId)
-                                {
+                                    return val; // Committed page URL (immune to half-typed omnibox text)
+
+                                var name = ReadElementNameUnsafe(el);
+                                if (LooksLikeAddressBarName(name))
                                     firstDocumentHost ??= val;
-                                }
                                 else
-                                {
-                                    var name = ReadElementNameUnsafe(el);
-                                    if (LooksLikeAddressBarName(name))
-                                        return val;
                                     firstEditHost ??= val;
-                                }
                             }
 
                             if (controlType is UIA_EditControlTypeId or UIA_DocumentControlTypeId)

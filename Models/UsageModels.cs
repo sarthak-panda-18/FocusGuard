@@ -16,7 +16,8 @@ public sealed record AppUsageRecord(
     string IconPath,
     AppCategory Category,
     int Seconds,
-    int? DailyLimitSeconds);
+    int? DailyLimitSeconds,
+    int Visits = 1);
 
 public sealed record DailyTotal(DateOnly Date, int TotalSeconds);
 
@@ -25,7 +26,8 @@ public sealed record CategoryTotal(AppCategory Category, int TotalSeconds);
 public sealed record SiteUsageRecord(
     string Domain,
     AppCategory Category,
-    int Seconds);
+    int Seconds,
+    int Visits = 1);
 
 public sealed record AppMetadataUpdate(
     string ProcessName,

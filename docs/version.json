@@ -1,10 +1,10 @@
 {
-  "version": "1.1.5.0",
-  "headline": "Strict Website Tracking, Softer Dark Opacity, Stability Fix & Update Popups",
+  "version": "1.1.6.0",
+  "headline": "Minimal Product-First UI, Interactive FOCUS Mindset & Permanent Brand Crest",
   "highlights": [
-    "Strict website URL tracking: reads active browser address bars across Chrome, Edge, Brave, Firefox, Opera, and Vivaldi so all visited websites count accurately under Top websites.",
-    "Fixed silent background crashes (InvalidProgramException) and UI hangs via .NET 8 source-generated COM, off-thread Dashboard queries, and tray-idle timer guards.",
-    "Reduced Dark theme card, gradient, and surface opacity for a softer, cleaner Ember look.",
-    "Added automatic in-app What's New & new Store release popup notifications."
+    "Redesigned Dashboard, Focus Mode, Settings, and top navigation with calm #FFFFFF / #F5F5F7 / #0071E3 tokens, pill controls, and #34C759 toggles.",
+    "Added the Stay in the zone hero timer ring, equal-size 2-column feature tiles, custom CalendarDatePicker, and interactive F-O-C-U-S keycaps + quotes.",
+    "Renamed browser new-tab fallback to 'Browser Tab' with crisp PNG icons and per-app/per-site open counts.",
+    "Standardized permanent FocusGuard logo assets across Windows taskbar, preloader, and Microsoft Store."
   ]
 }

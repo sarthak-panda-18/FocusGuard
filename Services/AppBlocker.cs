@@ -7,7 +7,7 @@ namespace FocusGuard.Services;
 /// <summary>
 /// Ends distracting desktop apps AND Microsoft Store / UWP / PWA social apps while a focus session is running.
 /// </summary>
-public sealed class AppBlocker
+public sealed class AppBlocker : IDisposable
 {
     private const uint WM_CLOSE = 0x0010;
 
@@ -125,47 +125,83 @@ public sealed class AppBlocker
                 customProcesses = _customProcesses;
             }
 
+            var targetSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (blockDistracting)
             {
-                KillMatchingProcesses(SocialProcesses);
-                KillMatchingProcesses(DistractingProcesses);
+                foreach (var n in SocialProcesses) targetSet.Add(n);
+                foreach (var n in DistractingProcesses) targetSet.Add(n);
             }
 
             if (blockBetting || blockDistracting)
-                KillMatchingProcesses(BettingProcesses);
+            {
+                foreach (var n in BettingProcesses) targetSet.Add(n);
+            }
 
-            if (customProcesses.Length > 0)
-                KillMatchingProcesses(customProcesses);
+            foreach (var n in customProcesses)
+                targetSet.Add(n);
+
+            if (targetSet.Count > 0)
+                KillMatchingProcesses(targetSet);
 
             if (blockDistracting || blockBetting || blockFullYouTube)
                 CloseHostedStoreWindows(blockDistracting, blockBetting, blockFullYouTube);
         }
-        catch { /* ignore transient process/window errors */ }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("AppBlocker sweep encountered a transient error.", ex);
+        }
         finally
         {
             Interlocked.Exchange(ref _sweeping, 0);
         }
     }
 
-    private static void KillMatchingProcesses(string[] names)
+    private static void KillMatchingProcesses(HashSet<string> targetSet)
     {
-        foreach (var name in names)
-        {
-            Process[] procs;
-            try { procs = Process.GetProcessesByName(name); }
-            catch { continue; }
+        var snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snapshot == IntPtr.Zero || snapshot == new IntPtr(-1))
+            return;
 
-            foreach (var p in procs)
+        var matchingPids = new List<uint>();
+        try
+        {
+            var entry = new PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32W>() };
+            if (Process32FirstW(snapshot, ref entry))
             {
-                try { p.Kill(entireProcessTree: true); }
-                catch { /* protected or already exited */ }
-                finally { p.Dispose(); }
+                do
+                {
+                    var exe = entry.szExeFile ?? string.Empty;
+                    if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                        exe = exe[..^4];
+                    if (targetSet.Contains(exe))
+                        matchingPids.Add(entry.th32ProcessID);
+                }
+                while (Process32NextW(snapshot, ref entry));
+            }
+        }
+        finally
+        {
+            CloseHandle(snapshot);
+        }
+
+        foreach (var pid in matchingPids)
+        {
+            try
+            {
+                using var p = Process.GetProcessById((int)pid);
+                p.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+                // Protected, elevated, or already exited.
             }
         }
     }
 
     private static void CloseHostedStoreWindows(bool blockDistracting, bool blockBetting, bool blockFullYouTube)
     {
+        var pidNameCache = new Dictionary<uint, string>();
+
         EnumWindows((hwnd, _) =>
         {
             if (!IsWindowVisible(hwnd))
@@ -175,18 +211,21 @@ public sealed class AppBlocker
             if (pid == 0)
                 return true;
 
-            string procName;
-            try
+            if (!pidNameCache.TryGetValue(pid, out var procName))
             {
-                using var proc = Process.GetProcessById((int)pid);
-                procName = proc.ProcessName;
-            }
-            catch
-            {
-                return true;
+                try
+                {
+                    using var proc = Process.GetProcessById((int)pid);
+                    procName = proc.ProcessName;
+                }
+                catch
+                {
+                    procName = string.Empty;
+                }
+                pidNameCache[pid] = procName;
             }
 
-            if (!StoreAppHostProcesses.Contains(procName))
+            if (string.IsNullOrEmpty(procName) || !StoreAppHostProcesses.Contains(procName))
                 return true;
 
             var title = ReadWindowTitle(hwnd);
@@ -256,6 +295,38 @@ public sealed class AppBlocker
     }
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    private const uint TH32CS_SNAPPROCESS = 0x00000002;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct PROCESSENTRY32W
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID;
+        public uint cntThreads;
+        public uint th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szExeFile;
+    }
+
+    public void Dispose() => Stop();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool Process32FirstW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr hObject);
 
     [DllImport("user32.dll")]
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);

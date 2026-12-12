@@ -20,6 +20,8 @@ public sealed partial class FloatingWidgetWindow : Window
     private readonly AppServices _services;
     private readonly DispatcherQueueTimer _timer;
     private bool _isDragging;
+    private bool _isClosed;
+    private int _metricsRefreshInFlight;
     private POINT _dragStartCursor;
     private PointInt32 _dragStartWindowPos;
 
@@ -62,6 +64,7 @@ public sealed partial class FloatingWidgetWindow : Window
 
         Closed += (_, _) =>
         {
+            _isClosed = true;
             _timer.Stop();
             _services.Theme.ThemeChanged -= OnThemeChanged;
         };
@@ -69,24 +72,51 @@ public sealed partial class FloatingWidgetWindow : Window
         UpdateMetrics();
     }
 
-    private void OnThemeChanged(bool isDark) => DispatcherQueue.TryEnqueue(() => ApplyTheme(isDark));
+    private void OnThemeChanged(bool isDark) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!_isClosed)
+            ApplyTheme(isDark);
+    });
 
     private void ApplyTheme(bool isDark)
     {
+        if (_isClosed) return;
         RootSurface.RequestedTheme = isDark ? ElementTheme.Dark : ElementTheme.Light;
         var hwnd = WindowNative.GetWindowHandle(this);
         uint borderColor = isDark ? 0x00222A3Au : 0x00CBDCF0u;
         DwmSetWindowAttribute(hwnd, 34, ref borderColor, sizeof(uint));
     }
 
+    private static Brush? ResolveSuccessBrush(bool isDark)
+    {
+        var dictKey = isDark ? "Dark" : "Light";
+        if (Application.Current.Resources.ThemeDictionaries.TryGetValue(dictKey, out var obj) &&
+            obj is ResourceDictionary dict &&
+            dict.TryGetValue("SuccessBrush", out var val) &&
+            val is Brush brush)
+        {
+            return brush;
+        }
+        return null;
+    }
+
     private void UpdateMetrics()
     {
+        if (_isClosed) return;
+
+        var isDark = _services.Theme.IsDark;
         if (_services.Focus.IsActive && _services.Focus.Current is { } session)
         {
-            var left = session.EndsAt - DateTimeOffset.Now;
+            var left = session.IsPaused
+                ? TimeSpan.FromSeconds(Math.Max(0, session.PausedRemainingSeconds))
+                : session.EndsAt - DateTimeOffset.Now;
             if (left < TimeSpan.Zero) left = TimeSpan.Zero;
 
-            HudStatusLabel.Text = session.IsBreakPhase ? "Pomodoro Break" : "Focus Mode";
+            HudStatusLabel.Text = session.IsPaused
+                ? "Focus Paused"
+                : session.IsEmergencyBreak
+                    ? "Emergency Break"
+                    : session.IsBreakPhase ? "Pomodoro Break" : "Focus Mode";
             PrimaryReadoutText.Text = left.TotalHours >= 1
                 ? $"{(int)left.TotalHours:00}:{left.Minutes:00}:{left.Seconds:00}"
                 : $"{(int)left.TotalMinutes:00}:{left.Seconds:00}";
@@ -94,22 +124,43 @@ public sealed partial class FloatingWidgetWindow : Window
                 ? "Break time — recharge"
                 : session.Strict ? "Strict lock active" : "Blocking distractions";
             WorkRatioChip.Text = $"{session.PlannedMinutes}m goal";
-            HudDot.Fill = (Brush)Application.Current.Resources["SuccessBrush"];
+            if (ResolveSuccessBrush(isDark) is { } success)
+                HudDot.Fill = success;
             return;
         }
 
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        var apps = _services.Tracker.GetDailyUsage(today);
-        var total = apps.Sum(a => a.Seconds);
-        PrimaryReadoutText.Text = ScreenTimeDatabase.FormatDuration(total);
+        if (Interlocked.CompareExchange(ref _metricsRefreshInFlight, 1, 0) != 0)
+            return;
 
-        var prod = apps.Where(a => a.Category is AppCategory.Productivity or AppCategory.Development).Sum(a => a.Seconds);
-        var prodPct = total > 0 ? (int)Math.Round(prod * 100.0 / total) : 0;
-        WorkRatioChip.Text = $"{prodPct}% dev";
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (_isClosed) return;
+                var today = DateOnly.FromDateTime(DateTime.Now);
+                var apps = _services.Tracker.GetDailyUsage(today);
+                var total = apps.Sum(a => a.Seconds);
+                var prod = apps.Where(a => a.Category is AppCategory.Productivity or AppCategory.Development).Sum(a => a.Seconds);
+                var prodPct = total > 0 ? (int)Math.Round(prod * 100.0 / total) : 0;
+                var eyeText = _services.Breaks.EyeBreakStatusText;
 
-        HudStatusLabel.Text = "Tracking active";
-        SubStatusText.Text = _services.Breaks.EyeBreakStatusText;
-        HudDot.Fill = (Brush)Application.Current.Resources["SuccessBrush"];
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_isClosed) return;
+                    PrimaryReadoutText.Text = ScreenTimeDatabase.FormatDuration(total);
+                    WorkRatioChip.Text = $"{prodPct}% dev";
+                    HudStatusLabel.Text = "Tracking active";
+                    SubStatusText.Text = eyeText;
+                    if (ResolveSuccessBrush(_services.Theme.IsDark) is { } success)
+                        HudDot.Fill = success;
+                });
+            }
+            catch { }
+            finally
+            {
+                Interlocked.Exchange(ref _metricsRefreshInFlight, 0);
+            }
+        });
     }
 
     private void OnOpenDashboardClick(object sender, RoutedEventArgs e)

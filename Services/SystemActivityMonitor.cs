@@ -52,6 +52,51 @@ public sealed class SystemActivityMonitor : IDisposable
             if (_hwnd != IntPtr.Zero)
                 _wtsRegistered = WTSRegisterSessionNotification(_hwnd, NOTIFY_FOR_THIS_SESSION);
         }
+
+        // Sync initial session lock state in case StartupTask launched during lock-screen sign-in.
+        IsSessionLocked = !IsInputDesktopUnlocked();
+    }
+
+    public void SyncSessionLockState()
+    {
+        if (IsInputDesktopUnlocked())
+        {
+            if (IsSessionLocked)
+            {
+                IsSessionLocked = false;
+                StateChanged?.Invoke();
+            }
+        }
+    }
+
+    private static bool IsInputDesktopUnlocked()
+    {
+        try
+        {
+            var hDesk = OpenInputDesktop(0, false, 0x0001 /* DESKTOP_READOBJECTS */);
+            if (hDesk == IntPtr.Zero)
+                return false;
+
+            try
+            {
+                var buf = new char[64];
+                if (GetUserObjectInformationW(hDesk, 2 /* UOI_NAME */, buf, (uint)(buf.Length * 2), out _))
+                {
+                    var nullIdx = Array.IndexOf(buf, '\0');
+                    var name = nullIdx >= 0 ? new string(buf, 0, nullIdx) : new string(buf);
+                    return name.Equals("Default", StringComparison.OrdinalIgnoreCase);
+                }
+                return true;
+            }
+            finally
+            {
+                CloseDesktop(hDesk);
+            }
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private IntPtr WindowProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
@@ -154,4 +199,13 @@ public sealed class SystemActivityMonitor : IDisposable
 
     [DllImport("wtsapi32.dll")]
     private static extern bool WTSUnRegisterSessionNotification(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr OpenInputDesktop(uint dwFlags, bool fInherit, uint dwDesiredAccess);
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool GetUserObjectInformationW(IntPtr hObj, int nIndex, [Out] char[] pvInfo, uint nLength, out uint lpnLengthNeeded);
+
+    [DllImport("user32.dll")]
+    private static extern bool CloseDesktop(IntPtr hDesktop);
 }

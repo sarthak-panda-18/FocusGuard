@@ -38,7 +38,7 @@ public static class UpdateCheckService
         }
         catch
         {
-            return Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 1, 5, 0);
+            return Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 1, 6, 0);
         }
     }
 

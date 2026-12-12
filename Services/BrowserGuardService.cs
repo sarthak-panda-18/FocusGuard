@@ -87,6 +87,7 @@ public sealed class BrowserGuardService : IDisposable
     private bool _studyYouTubeOnly;
     private string[] _studyTopics = [];
     private int _sweeping;
+    private long _guardGeneration;
     private nint _lastSentHwnd;
     private long _lastSentTickMs;
 
@@ -100,6 +101,7 @@ public sealed class BrowserGuardService : IDisposable
     {
         lock (_gate)
         {
+            Interlocked.Increment(ref _guardGeneration);
             _activeKeywords = categories
                 .Where(TitleKeywords.ContainsKey)
                 .SelectMany(c => TitleKeywords[c])
@@ -117,6 +119,8 @@ public sealed class BrowserGuardService : IDisposable
             _timer?.Dispose();
             if (_activeKeywords.Length > 0 || _blockedDomains.Count > 0 || _studyYouTubeOnly)
                 _timer = new Timer(_ => Sweep(), null, TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(500));
+            else
+                _timer = null;
         }
     }
 
@@ -124,10 +128,12 @@ public sealed class BrowserGuardService : IDisposable
     {
         lock (_gate)
         {
+            Interlocked.Increment(ref _guardGeneration);
             _timer?.Dispose();
             _timer = null;
             _activeKeywords = [];
-            _blockedDomains.Clear();
+            _blockedDomains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _strict = false;
             _studyYouTubeOnly = false;
             _studyTopics = [];
         }
@@ -141,22 +147,27 @@ public sealed class BrowserGuardService : IDisposable
         try
         {
             string[] keywords;
+            HashSet<string> blockedDomains;
             bool strict;
             bool studyYouTubeOnly;
             string[] studyTopics;
+            long gen;
             lock (_gate)
             {
                 if (_activeKeywords.Length == 0 && _blockedDomains.Count == 0 && !_studyYouTubeOnly)
                     return;
                 keywords = _activeKeywords;
+                blockedDomains = _blockedDomains;
                 strict = _strict;
                 studyYouTubeOnly = _studyYouTubeOnly;
                 studyTopics = _studyTopics;
+                gen = Interlocked.Read(ref _guardGeneration);
             }
 
             var fg = GetForegroundWindow();
             nint strictVerifyHwnd = IntPtr.Zero;
             var backgroundCloses = new List<nint>();
+            var pidNameCache = new Dictionary<uint, string>();
 
             EnumWindows((hwnd, _) =>
             {
@@ -165,25 +176,28 @@ public sealed class BrowserGuardService : IDisposable
                 GetWindowThreadProcessId(hwnd, out var pid);
                 if (pid == 0) return true;
 
-                string procName;
-                try
+                if (!pidNameCache.TryGetValue(pid, out var procName))
                 {
-                    using var proc = Process.GetProcessById((int)pid);
-                    procName = proc.ProcessName;
-                }
-                catch
-                {
-                    return true;
+                    try
+                    {
+                        using var proc = Process.GetProcessById((int)pid);
+                        procName = proc.ProcessName;
+                    }
+                    catch
+                    {
+                        procName = string.Empty;
+                    }
+                    pidNameCache[pid] = procName;
                 }
 
-                if (!BrowserProcesses.Contains(procName))
+                if (string.IsNullOrEmpty(procName) || !BrowserProcesses.Contains(procName))
                     return true;
 
                 var title = ReadWindowTitle(hwnd);
                 if (string.IsNullOrWhiteSpace(title))
                     return true;
 
-                if (MatchesBlockedContent(title, keywords, studyYouTubeOnly, studyTopics))
+                if (MatchesBlockedContent(title, keywords, blockedDomains, studyYouTubeOnly, studyTopics))
                 {
                     if (hwnd == fg)
                     {
@@ -215,7 +229,10 @@ public sealed class BrowserGuardService : IDisposable
                 {
                     try
                     {
-                        if (MatchesBlockedContent(ReadWindowTitle(strictVerifyHwnd), keywords, studyYouTubeOnly, studyTopics))
+                        if (Interlocked.Read(ref _guardGeneration) != gen || !IsWindow(strictVerifyHwnd))
+                            return;
+
+                        if (MatchesBlockedContent(ReadWindowTitle(strictVerifyHwnd), keywords, blockedDomains, studyYouTubeOnly, studyTopics))
                             PostMessageW(strictVerifyHwnd, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
                     }
                     catch { }
@@ -236,7 +253,12 @@ public sealed class BrowserGuardService : IDisposable
         "google scholar", "scholar.google", "wikipedia", "notion.so", "docs.google", "nptel"
     ];
 
-    private bool MatchesBlockedContent(string title, string[] keywords, bool studyYouTubeOnly, string[] studyTopics)
+    private static bool MatchesBlockedContent(
+        string title,
+        string[] keywords,
+        HashSet<string> blockedDomains,
+        bool studyYouTubeOnly,
+        string[] studyTopics)
     {
         // Keep study-safe professional/coding/learning platforms accessible unless explicit Adult/Gambling terms appear.
         var isAdultOrGambling = TitleKeywords[Category.Adult].Any(k => ContainsWholeTokenOrDomain(title, k)) ||
@@ -253,7 +275,7 @@ public sealed class BrowserGuardService : IDisposable
         // Also match explicit domain names if present in browser title (e.g. "site.com - Brave").
         foreach (var token in title.Split([' ', '-', '|', '/', ':', '(', ')'], StringSplitOptions.RemoveEmptyEntries))
         {
-            if (token.Contains('.') && _blockedDomains.Contains(token.Trim('.')))
+            if (token.Contains('.') && blockedDomains.Contains(token.Trim('.')))
                 return true;
         }
 
@@ -412,6 +434,9 @@ public sealed class BrowserGuardService : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr hWnd);

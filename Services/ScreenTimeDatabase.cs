@@ -25,7 +25,7 @@ public sealed class ScreenTimeDatabase
         {
             DataSource = DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared,
+            Cache = SqliteCacheMode.Default,
         }.ToString();
 
         Initialize();
@@ -38,9 +38,25 @@ public sealed class ScreenTimeDatabase
         var conn = new SqliteConnection(_connectionString);
         conn.Open();
         using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA busy_timeout = 3000;";
+        pragma.CommandText = "PRAGMA busy_timeout = 3000; PRAGMA cache_size = -512; PRAGMA temp_store = MEMORY;";
         pragma.ExecuteNonQuery();
         return conn;
+    }
+
+    public void TrimMemory()
+    {
+        try
+        {
+            lock (_gate)
+            {
+                using var conn = OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "PRAGMA shrink_memory;";
+                cmd.ExecuteNonQuery();
+            }
+            SqliteConnection.ClearAllPools();
+        }
+        catch { }
     }
 
     private void Initialize()
@@ -68,6 +84,7 @@ public sealed class ScreenTimeDatabase
                     usage_date TEXT NOT NULL,
                     process_name TEXT NOT NULL COLLATE NOCASE,
                     seconds INTEGER NOT NULL DEFAULT 0,
+                    visit_count INTEGER NOT NULL DEFAULT 1,
                     PRIMARY KEY (usage_date, process_name)
                 );
 
@@ -108,6 +125,7 @@ public sealed class ScreenTimeDatabase
                     domain TEXT NOT NULL COLLATE NOCASE,
                     category TEXT NOT NULL DEFAULT 'Browsers',
                     seconds INTEGER NOT NULL DEFAULT 0,
+                    visit_count INTEGER NOT NULL DEFAULT 1,
                     PRIMARY KEY (usage_date, domain)
                 );
 
@@ -119,7 +137,34 @@ public sealed class ScreenTimeDatabase
                 );
                 """;
             cmd.ExecuteNonQuery();
+            EnsureVisitCountColumn(conn, "daily_usage");
+            EnsureVisitCountColumn(conn, "site_usage");
             RefreshBuiltInOtherCategories(conn);
+        }
+    }
+
+    private static void EnsureVisitCountColumn(SqliteConnection conn, string tableName)
+    {
+        var hasVisitColumn = false;
+        using (var pragma = conn.CreateCommand())
+        {
+            pragma.CommandText = $"PRAGMA table_info({tableName});";
+            using var reader = pragma.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.GetString(1).Equals("visit_count", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasVisitColumn = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasVisitColumn)
+        {
+            using var alter = conn.CreateCommand();
+            alter.CommandText = $"ALTER TABLE {tableName} ADD COLUMN visit_count INTEGER NOT NULL DEFAULT 1;";
+            alter.ExecuteNonQuery();
         }
     }
 
@@ -187,7 +232,7 @@ public sealed class ScreenTimeDatabase
 
                         UpsertAppInternal(conn, tx, new AppMetadataUpdate(
                             proc, proc, string.Empty, string.Empty, BuiltInCategoryMapper.InferCategory(proc)));
-                        AddDailySecondsInternal(conn, tx, date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), proc, rounded);
+                        AddDailySecondsInternal(conn, tx, date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), proc, rounded, 1);
                     }
 
                     File.Move(file, file + ".migrated", overwrite: true);
@@ -204,7 +249,9 @@ public sealed class ScreenTimeDatabase
         IReadOnlyDictionary<string, int> appDeltas,
         IReadOnlyDictionary<int, int> hourlyDeltas,
         IEnumerable<AppMetadataUpdate> metadataUpdates,
-        IReadOnlyDictionary<string, (AppCategory Category, int Seconds)>? siteDeltas = null)
+        IReadOnlyDictionary<string, (AppCategory Category, int Seconds)>? siteDeltas = null,
+        IReadOnlyDictionary<string, int>? siteVisits = null,
+        IReadOnlyDictionary<string, int>? appVisits = null)
     {
         if (appDeltas.Count == 0 && hourlyDeltas.Count == 0 && (siteDeltas is null || siteDeltas.Count == 0))
             return;
@@ -222,7 +269,10 @@ public sealed class ScreenTimeDatabase
             foreach (var (proc, delta) in appDeltas)
             {
                 if (delta > 0)
-                    AddDailySecondsInternal(conn, tx, dateKey, proc, delta);
+                {
+                    var visits = appVisits?.GetValueOrDefault(proc) ?? 0;
+                    AddDailySecondsInternal(conn, tx, dateKey, proc, delta, visits);
+                }
             }
 
             foreach (var (hour, delta) in hourlyDeltas)
@@ -236,7 +286,10 @@ public sealed class ScreenTimeDatabase
                 foreach (var (domain, info) in siteDeltas)
                 {
                     if (info.Seconds > 0)
-                        AddSiteSecondsInternal(conn, tx, dateKey, domain, info.Category, info.Seconds);
+                    {
+                        var visits = siteVisits?.GetValueOrDefault(domain) ?? 0;
+                        AddSiteSecondsInternal(conn, tx, dateKey, domain, info.Category, info.Seconds, visits);
+                    }
                 }
             }
 
@@ -304,7 +357,8 @@ public sealed class ScreenTimeDatabase
                        COALESCE(a.icon_path, ''),
                        COALESCE(a.category, 'Other'),
                        d.seconds,
-                       a.daily_limit_seconds
+                       a.daily_limit_seconds,
+                       d.visit_count
                 FROM daily_usage d
                 LEFT JOIN apps a ON a.process_name = d.process_name
                 WHERE d.usage_date = @date AND d.seconds > 0
@@ -322,7 +376,8 @@ public sealed class ScreenTimeDatabase
                     reader.GetString(3),
                     ParseCategory(reader.GetString(4)),
                     reader.GetInt32(5),
-                    reader.IsDBNull(6) ? null : reader.GetInt32(6)));
+                    reader.IsDBNull(6) ? null : reader.GetInt32(6),
+                    Math.Max(1, reader.GetInt32(7))));
             }
         }
 
@@ -728,7 +783,7 @@ public sealed class ScreenTimeDatabase
             using var conn = OpenConnection();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = """
-                SELECT domain, category, seconds
+                SELECT domain, category, seconds, visit_count
                 FROM site_usage
                 WHERE usage_date = @date AND seconds > 0
                 ORDER BY seconds DESC;
@@ -740,7 +795,8 @@ public sealed class ScreenTimeDatabase
                 list.Add(new SiteUsageRecord(
                     reader.GetString(0),
                     ParseCategory(reader.GetString(1)),
-                    reader.GetInt32(2)));
+                    reader.GetInt32(2),
+                    Math.Max(1, reader.GetInt32(3))));
             }
         }
 
@@ -903,37 +959,41 @@ public sealed class ScreenTimeDatabase
         cmd.ExecuteNonQuery();
     }
 
-    private static void AddDailySecondsInternal(SqliteConnection conn, SqliteTransaction tx, string dateKey, string proc, int delta)
+    private static void AddDailySecondsInternal(SqliteConnection conn, SqliteTransaction tx, string dateKey, string proc, int delta, int visits)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO daily_usage (usage_date, process_name, seconds)
-            VALUES (@date, @proc, @delta)
+            INSERT INTO daily_usage (usage_date, process_name, seconds, visit_count)
+            VALUES (@date, @proc, @delta, @visits)
             ON CONFLICT(usage_date, process_name) DO UPDATE SET
-                seconds = seconds + excluded.seconds;
+                seconds = seconds + excluded.seconds,
+                visit_count = visit_count + excluded.visit_count;
             """;
         cmd.Parameters.AddWithValue("@date", dateKey);
         cmd.Parameters.AddWithValue("@proc", proc);
         cmd.Parameters.AddWithValue("@delta", delta);
+        cmd.Parameters.AddWithValue("@visits", Math.Max(0, visits));
         cmd.ExecuteNonQuery();
     }
 
-    private static void AddSiteSecondsInternal(SqliteConnection conn, SqliteTransaction tx, string dateKey, string domain, AppCategory category, int delta)
+    private static void AddSiteSecondsInternal(SqliteConnection conn, SqliteTransaction tx, string dateKey, string domain, AppCategory category, int delta, int visits)
     {
         using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            INSERT INTO site_usage (usage_date, domain, category, seconds)
-            VALUES (@date, @domain, @cat, @delta)
+            INSERT INTO site_usage (usage_date, domain, category, seconds, visit_count)
+            VALUES (@date, @domain, @cat, @delta, @visits)
             ON CONFLICT(usage_date, domain) DO UPDATE SET
                 seconds = seconds + excluded.seconds,
+                visit_count = visit_count + excluded.visit_count,
                 category = excluded.category;
             """;
         cmd.Parameters.AddWithValue("@date", dateKey);
         cmd.Parameters.AddWithValue("@domain", domain);
         cmd.Parameters.AddWithValue("@cat", category.ToString());
         cmd.Parameters.AddWithValue("@delta", delta);
+        cmd.Parameters.AddWithValue("@visits", Math.Max(0, visits));
         cmd.ExecuteNonQuery();
     }
 

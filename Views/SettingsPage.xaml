@@ -9,328 +9,349 @@
                   HorizontalScrollBarVisibility="Disabled">
         <Grid Padding="28,4,28,28">
             <StackPanel Spacing="16" MaxWidth="960" HorizontalAlignment="Stretch">
-            <!-- Appearance -->
-            <Border x:Name="AppearanceCard" Style="{StaticResource CardBorderStyle}">
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="App theme" Style="{StaticResource SectionHeadingStyle}" />
-                        <TextBlock Text="Choose Light, Dark, or match your Windows theme."
-                                   Style="{StaticResource CaptionMutedStyle}" />
+                <!-- Profile & Appearance -->
+                <Border x:Name="AppearanceCard" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="18">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Your name" Style="{StaticResource SectionHeadingStyle}" />
+                                <TextBlock Text="Shown in your personalized header greeting (e.g. Good morning, Panda)."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <TextBox Grid.Column="1" Width="210" MaxLength="40"
+                                     IsSpellCheckEnabled="False"
+                                     PlaceholderText="Enter your name..."
+                                     Text="{x:Bind ViewModel.UserDisplayName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="App theme" Style="{StaticResource SectionHeadingStyle}" />
+                                <TextBlock Text="Choose Light, Dark, or match your Windows theme."
+                                           Style="{StaticResource CaptionMutedStyle}" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="180"
+                                      ItemsSource="{x:Bind ViewModel.ThemeOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}"
+                                      VerticalAlignment="Center" />
+                        </Grid>
                     </StackPanel>
-                    <ComboBox Grid.Column="1" Width="180"
-                              ItemsSource="{x:Bind ViewModel.ThemeOptions}"
-                              SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}"
-                              VerticalAlignment="Center" />
-                </Grid>
-            </Border>
+                </Border>
 
-            <!-- Background & Startup -->
-            <Border x:Name="StartupCard" Style="{StaticResource CardBorderStyle}">
-                <StackPanel Spacing="18">
-                    <TextBlock Text="Background tracking &amp; startup" Style="{StaticResource SectionHeadingStyle}" />
+                <!-- Background & Startup -->
+                <Border x:Name="StartupCard" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="18">
+                        <TextBlock Text="Background tracking &amp; startup" Style="{StaticResource SectionHeadingStyle}" />
 
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Start automatically with Windows" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.StartupStatusHint, Mode=OneWay}"
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ToggleSwitch Grid.Column="1"
-                                      IsOn="{x:Bind ViewModel.StartWithWindows, Mode=TwoWay}"
-                                      IsEnabled="{x:Bind ViewModel.CanToggleStartup, Mode=OneWay}"
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Start automatically with Windows" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="{x:Bind ViewModel.StartupStatusHint, Mode=OneWay}"
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1"
+                                          IsOn="{x:Bind ViewModel.StartWithWindows, Mode=TwoWay}"
+                                          IsEnabled="{x:Bind ViewModel.CanToggleStartup, Mode=OneWay}"
+                                          VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Minimize to system tray on close" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Keep screen-time tracking and focus timers running in the background."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1"
+                                          IsOn="{x:Bind ViewModel.MinimizeToTray, Mode=TwoWay}"
+                                          VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Mute startup &amp; completion chimes" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Silence startup preloader audio and Pomodoro transition chimes."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1"
+                                          IsOn="{x:Bind ViewModel.MuteIntroSound, Mode=TwoWay}"
+                                          VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Idle timeout" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Keep counting even without mouse/keyboard input while unlocked, or pause after inactivity."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="190"
+                                      ItemsSource="{x:Bind ViewModel.IdleOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.IdleIndex, Mode=TwoWay}"
                                       VerticalAlignment="Center" />
-                    </Grid>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+                <!-- Wellness, Goals & Floating Widget -->
+                <Border x:Name="WellnessCard" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="Wellness &amp; desktop widget" Style="{StaticResource SectionHeadingStyle}" />
 
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Minimize to system tray on close" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Keep screen-time tracking and focus timers running in the background."
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ToggleSwitch Grid.Column="1"
-                                      IsOn="{x:Bind ViewModel.MinimizeToTray, Mode=TwoWay}"
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Floating desktop mini widget" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Always-on-top draggable pill showing today's screen time, Work/Dev %, and Focus timer."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1"
+                                          IsOn="{x:Bind ViewModel.ShowFloatingWidget, Mode=TwoWay}"
+                                          OnContent="On" OffContent="Off" MinWidth="0" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="20-20-20 eye rest reminders" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Gentle notification after continuous uninterrupted screen use."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="130"
+                                      ItemsSource="{x:Bind ViewModel.EyeBreakOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.EyeBreakIntervalIndex, Mode=TwoWay}"
+                                      IsEnabled="{x:Bind ViewModel.EyeBreakEnabled, Mode=OneWay}"
                                       VerticalAlignment="Center" />
-                    </Grid>
+                            <ToggleSwitch Grid.Column="2"
+                                          IsOn="{x:Bind ViewModel.EyeBreakEnabled, Mode=TwoWay}"
+                                          OnContent="On" OffContent="Off" MinWidth="0" VerticalAlignment="Center" />
+                        </Grid>
 
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
 
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Mute startup &amp; completion chimes" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Silence startup preloader audio and Pomodoro transition chimes."
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ToggleSwitch Grid.Column="1"
-                                      IsOn="{x:Bind ViewModel.MuteIntroSound, Mode=TwoWay}"
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Hydration &amp; stretch reminders" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Remind me to drink water and stand up during long sessions."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="130"
+                                      ItemsSource="{x:Bind ViewModel.HydrationOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.HydrationBreakIntervalIndex, Mode=TwoWay}"
+                                      IsEnabled="{x:Bind ViewModel.HydrationBreakEnabled, Mode=OneWay}"
                                       VerticalAlignment="Center" />
-                    </Grid>
+                            <ToggleSwitch Grid.Column="2"
+                                          IsOn="{x:Bind ViewModel.HydrationBreakEnabled, Mode=TwoWay}"
+                                          OnContent="On" OffContent="Off" MinWidth="0" VerticalAlignment="Center" />
+                        </Grid>
 
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
 
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Idle timeout" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Keep counting even without mouse/keyboard input while unlocked, or pause after inactivity."
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" Width="190"
-                                  ItemsSource="{x:Bind ViewModel.IdleOptions}"
-                                  SelectedIndex="{x:Bind ViewModel.IdleIndex, Mode=TwoWay}"
-                                  VerticalAlignment="Center" />
-                    </Grid>
-                </StackPanel>
-            </Border>
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Daily productive work target" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Used to calculate your daily Work/Dev goal completion on Dashboard."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="150"
+                                      ItemsSource="{x:Bind ViewModel.DailyGoalOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.DailyGoalIndex, Mode=TwoWay}"
+                                      VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-            <!-- Data & Privacy -->
-            <!-- Wellness, Goals & Floating Widget -->
-            <Border x:Name="WellnessCard" Style="{StaticResource CardBorderStyle}">
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Wellness &amp; desktop widget" Style="{StaticResource SectionHeadingStyle}" />
+                <!-- Data & Privacy -->
+                <Border x:Name="PrivacyCard" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="Data &amp; privacy" Style="{StaticResource SectionHeadingStyle}" />
 
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Floating desktop mini widget" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Always-on-top draggable pill showing today's screen time, Work/Dev %, and Focus timer."
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ToggleSwitch Grid.Column="1"
-                                      IsOn="{x:Bind ViewModel.ShowFloatingWidget, Mode=TwoWay}"
-                                      OnContent="On" OffContent="Off" MinWidth="0" VerticalAlignment="Center" />
-                    </Grid>
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="History retention" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Automatically prune screen-time history older than this window."
+                                           Style="{StaticResource CaptionMutedStyle}" />
+                            </StackPanel>
+                            <ComboBox Grid.Column="1" Width="150"
+                                      ItemsSource="{x:Bind ViewModel.RetentionOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.RetentionIndex, Mode=TwoWay}"
+                                      VerticalAlignment="Center" />
+                        </Grid>
 
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
 
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="20-20-20 eye rest reminders" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Gentle notification after continuous uninterrupted screen use."
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" Width="130"
-                                  ItemsSource="{x:Bind ViewModel.EyeBreakOptions}"
-                                  SelectedIndex="{x:Bind ViewModel.EyeBreakIntervalIndex, Mode=TwoWay}"
-                                  IsEnabled="{x:Bind ViewModel.EyeBreakEnabled, Mode=OneWay}"
-                                  VerticalAlignment="Center" />
-                        <ToggleSwitch Grid.Column="2"
-                                      IsOn="{x:Bind ViewModel.EyeBreakEnabled, Mode=TwoWay}"
-                                      OnContent="On" OffContent="Off" MinWidth="0" VerticalAlignment="Center" />
-                    </Grid>
-
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
-
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Hydration &amp; stretch reminders" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Remind me to drink water and stand up during long sessions."
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" Width="130"
-                                  ItemsSource="{x:Bind ViewModel.HydrationOptions}"
-                                  SelectedIndex="{x:Bind ViewModel.HydrationBreakIntervalIndex, Mode=TwoWay}"
-                                  IsEnabled="{x:Bind ViewModel.HydrationBreakEnabled, Mode=OneWay}"
-                                  VerticalAlignment="Center" />
-                        <ToggleSwitch Grid.Column="2"
-                                      IsOn="{x:Bind ViewModel.HydrationBreakEnabled, Mode=TwoWay}"
-                                      OnContent="On" OffContent="Off" MinWidth="0" VerticalAlignment="Center" />
-                    </Grid>
-
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
-
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Daily productive work target" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Used to calculate your daily Work/Dev goal completion on Dashboard."
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" Width="150"
-                                  ItemsSource="{x:Bind ViewModel.DailyGoalOptions}"
-                                  SelectedIndex="{x:Bind ViewModel.DailyGoalIndex, Mode=TwoWay}"
-                                  VerticalAlignment="Center" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border x:Name="PrivacyCard" Style="{StaticResource CardBorderStyle}">
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Data &amp; privacy" Style="{StaticResource SectionHeadingStyle}" />
-
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="History retention" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Automatically prune screen-time history older than this window."
-                                       Style="{StaticResource CaptionMutedStyle}" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" Width="150"
-                                  ItemsSource="{x:Bind ViewModel.RetentionOptions}"
-                                  SelectedIndex="{x:Bind ViewModel.RetentionIndex, Mode=TwoWay}"
-                                  VerticalAlignment="Center" />
-                    </Grid>
-
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
-
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="Export screen-time history" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="All data stays locally on this PC. Nothing is ever uploaded."
-                                       Style="{StaticResource CaptionMutedStyle}" />
-                            <TextBlock Text="{x:Bind ViewModel.DatabaseLocation}"
-                                       FontSize="11" Foreground="{ThemeResource SecondaryTextBrush}"
-                                       TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{x:Bind ViewModel.ExportMessage, Mode=OneWay}"
-                                       FontSize="12" Foreground="{ThemeResource SuccessBrush}" />
-                        </StackPanel>
-                        <Button Grid.Column="1" Content="Export to CSV"
-                                Click="OnExportCsvClick"
-                                Style="{StaticResource AccentButtonStyle}"
-                                CornerRadius="10" Padding="18,10" VerticalAlignment="Center" />
-                    </Grid>
-
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
-
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="3">
-                            <TextBlock Text="Clear screen-time &amp; streak data" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="Permanently deletes local usage metrics and Focus Streak records from this device."
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                            <TextBlock Text="{x:Bind ViewModel.HistoryStatusMessage, Mode=OneWay}"
-                                       FontSize="12" Foreground="{ThemeResource SuccessBrush}" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Button Content="Privacy policy" Click="OnPrivacyPolicyClick" CornerRadius="10" Padding="14,10" />
-                            <Button Content="Clear history" Click="OnClearHistoryClick" CornerRadius="10" Padding="14,10" />
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <!-- Updates & Changelog -->
-            <Border x:Name="UpdatesCard" Style="{StaticResource CardBorderStyle}">
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Updates" Style="{StaticResource SectionHeadingStyle}" />
-
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{x:Bind ViewModel.CurrentVersionDisplay}" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource PrimaryTextBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.UpdateStatusMessage, Mode=OneWay}"
-                                       Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Button Content="Open Store" Click="OnOpenStoreClick" CornerRadius="10" Padding="14,10" />
-                            <Button Content="Check for updates"
-                                    Click="OnCheckForUpdatesClick"
-                                    IsEnabled="{x:Bind ViewModel.CanCheckUpdates, Mode=OneWay}"
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Export screen-time history" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="All data stays locally on this PC. Nothing is ever uploaded."
+                                           Style="{StaticResource CaptionMutedStyle}" />
+                                <TextBlock Text="{x:Bind ViewModel.DatabaseLocation}"
+                                           FontSize="11" Foreground="{ThemeResource SecondaryTextBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind ViewModel.ExportMessage, Mode=OneWay}"
+                                           FontSize="12" Foreground="{ThemeResource SuccessBrush}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Export to CSV"
+                                    Click="OnExportCsvClick"
                                     Style="{StaticResource AccentButtonStyle}"
-                                    CornerRadius="10" Padding="18,10" />
-                        </StackPanel>
-                    </Grid>
+                                    CornerRadius="10" Padding="18,10" VerticalAlignment="Center" />
+                        </Grid>
 
-                    <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
 
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="What's new in the latest version" FontWeight="SemiBold"
-                                   Foreground="{ThemeResource PrimaryTextBrush}" />
-
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.ReleaseNotes}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ReleaseNoteItem">
-                                    <Border Background="{ThemeResource SubtleSurfaceBrush}"
-                                            BorderBrush="{ThemeResource CardBorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="12" Padding="14" Margin="0,0,0,10">
-                                        <StackPanel Spacing="8">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{x:Bind Version}" FontSize="13" FontWeight="Bold"
-                                                           Foreground="{ThemeResource AccentSolidBrush}"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Text="{x:Bind Headline}" FontSize="13" FontWeight="SemiBold"
-                                                           Foreground="{ThemeResource PrimaryTextBrush}"
-                                                           VerticalAlignment="Center" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                            <ItemsControl ItemsSource="{x:Bind Highlights}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="x:String">
-                                                        <TextBlock Text="{x:Bind}" FontSize="12"
-                                                                   Foreground="{ThemeResource SecondaryTextBrush}"
-                                                                   TextWrapping="Wrap" Margin="0,2" />
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="Clear screen-time &amp; streak data" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="Permanently deletes local usage metrics and Focus Streak records from this device."
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind ViewModel.HistoryStatusMessage, Mode=OneWay}"
+                                           FontSize="12" Foreground="{ThemeResource SuccessBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Content="Privacy policy" Click="OnPrivacyPolicyClick" CornerRadius="10" Padding="14,10" />
+                                <Button Content="Clear history" Click="OnClearHistoryClick" CornerRadius="10" Padding="14,10" />
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
-                </StackPanel>
-            </Border>
+                </Border>
+
+                <!-- Updates & Changelog -->
+                <Border x:Name="UpdatesCard" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="16">
+                        <TextBlock Text="Updates" Style="{StaticResource SectionHeadingStyle}" />
+
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{x:Bind ViewModel.CurrentVersionDisplay}" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="{x:Bind ViewModel.UpdateStatusMessage, Mode=OneWay}"
+                                           Style="{StaticResource CaptionMutedStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Content="Open Store" Click="OnOpenStoreClick" CornerRadius="10" Padding="14,10" />
+                                <Button Content="Check for updates"
+                                        Click="OnCheckForUpdatesClick"
+                                        IsEnabled="{x:Bind ViewModel.CanCheckUpdates, Mode=OneWay}"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        CornerRadius="10" Padding="18,10" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource CardBorderBrush}" />
+
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="What's new in the latest version" FontWeight="SemiBold"
+                                       Foreground="{ThemeResource PrimaryTextBrush}" />
+
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.ReleaseNotes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ReleaseNoteItem">
+                                        <Border Background="{ThemeResource SubtleSurfaceBrush}"
+                                                BorderBrush="{ThemeResource CardBorderBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="12" Padding="14" Margin="0,0,0,10">
+                                            <StackPanel Spacing="8">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{x:Bind Version}" FontSize="13" FontWeight="Bold"
+                                                               Foreground="{ThemeResource AccentSolidBrush}"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Text="{x:Bind Headline}" FontSize="13" FontWeight="SemiBold"
+                                                               Foreground="{ThemeResource PrimaryTextBrush}"
+                                                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <ItemsControl ItemsSource="{x:Bind Highlights}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="x:String">
+                                                            <TextBlock Text="{x:Bind}" FontSize="12"
+                                                                       Foreground="{ThemeResource SecondaryTextBrush}"
+                                                                       TextWrapping="Wrap" Margin="0,2" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Grid>
     </ScrollViewer>

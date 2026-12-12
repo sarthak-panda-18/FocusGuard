@@ -9,7 +9,7 @@
     mc:Ignorable="d"
     Title="FocusGuard">
 
-    <Grid Background="{ThemeResource PageBackgroundBrush}">
+    <Grid x:Name="RootGrid" Background="{ThemeResource PageBackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="44" />
             <RowDefinition Height="*" />
@@ -39,11 +39,12 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                    <TextBlock x:Name="PageHeaderTitle" Text="Dashboard"
-                               FontSize="26" FontWeight="Bold"
+                    <TextBlock x:Name="PageHeaderTitle" Text="Good morning"
+                               FontSize="28" FontWeight="Bold"
+                               TextTrimming="CharacterEllipsis"
                                Foreground="{ThemeResource PrimaryTextBrush}" />
-                    <TextBlock x:Name="GreetingSubtext" Text="Good morning"
-                               FontSize="12" FontWeight="Medium"
+                    <TextBlock x:Name="GreetingSubtext" Text="Dashboard"
+                               FontSize="13" FontWeight="SemiBold"
                                Foreground="{ThemeResource SecondaryTextBrush}" />
                 </StackPanel>
 
@@ -127,7 +128,7 @@
                 </StackPanel>
             </Grid>
 
-            <Frame x:Name="ContentFrame" Grid.Row="1" />
+            <Frame x:Name="ContentFrame" Grid.Row="1" CacheSize="0" />
         </Grid>
 
         <!-- Minimalist Ember Shield Crest startup preloader (aligned around exact center) -->

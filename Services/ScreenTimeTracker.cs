@@ -11,13 +11,15 @@ namespace FocusGuard.Services;
 public sealed class ScreenTimeTracker : IDisposable
 {
     private const int BatchFlushSeconds = 10;
-    private const int MaxExpectedTickGapSeconds = 5;
+    private const int MaxExpectedTickGapSeconds = 15;
 
     private readonly object _pendingGate = new();
     private readonly Dictionary<string, int> _pendingApps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _pendingAppVisits = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, int> _pendingHours = new();
     private readonly Dictionary<string, AppMetadataUpdate> _pendingMeta = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (AppCategory Category, int Seconds)> _pendingSites = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _pendingSiteVisits = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly ScreenTimeDatabase _db;
     private readonly AppMetadataService _metadata;
@@ -28,6 +30,10 @@ public sealed class ScreenTimeTracker : IDisposable
     private DateOnly _currentDay = DateOnly.FromDateTime(DateTime.Now);
     private DateTimeOffset _lastTickUtc = DateTimeOffset.UtcNow;
     private int _ticksSinceFlush;
+    private int _lockSyncCounter;
+    private int _cachedTodaySeconds = -1;
+    private string? _lastActiveProcessName;
+    private string? _lastVisitedSiteDomain;
     private bool _disposed;
     private readonly object _flushGate = new();
 
@@ -78,31 +84,85 @@ public sealed class ScreenTimeTracker : IDisposable
         {
             Flush();
             lock (_pendingGate)
+            {
                 _currentDay = today;
+                _cachedTodaySeconds = 0;
+                _lastActiveProcessName = null;
+                _lastVisitedSiteDomain = null;
+            }
             _db.PruneOlderThan(_settings.RetentionDays);
         }
 
+        // Self-heal if an OS unlock broadcast was missed at boot or lock-screen transition.
+        if (_activity.IsSessionLocked && (++_lockSyncCounter % 5 == 0))
+            _activity.SyncSessionLockState();
+
         // Skip long wall-clock gaps (sleep/hibernation/pause) instead of crediting an idle app.
         if (gapSeconds > MaxExpectedTickGapSeconds)
+        {
+            lock (_pendingGate)
+            {
+                _lastActiveProcessName = null;
+                _lastVisitedSiteDomain = null;
+            }
             return;
+        }
 
         if (!IsLocked && !IsSuspended && PassesIdleCheck)
         {
             var activeApp = _metadata.ResolveForegroundApp((proc, iconPath) => _db.UpdateAppIconPath(proc, iconPath));
             if (activeApp is not null)
             {
-                var site = _siteTracker.ResolveForegroundSite(activeApp.ProcessName);
+                ResolvedBrowserSite? site = null;
+                if (BrowserSiteTracker.IsBrowserProcess(activeApp.ProcessName))
+                {
+                    site = _siteTracker.ResolveForegroundSite(activeApp.ProcessName)
+                        ?? _siteTracker.ResolveBrowserFallbackSite();
+                }
+
                 lock (_pendingGate)
                 {
                     _pendingApps[activeApp.ProcessName] = _pendingApps.GetValueOrDefault(activeApp.ProcessName) + 1;
+                    if (!string.Equals(activeApp.ProcessName, _lastActiveProcessName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _lastActiveProcessName = activeApp.ProcessName;
+                        _pendingAppVisits[activeApp.ProcessName] = _pendingAppVisits.GetValueOrDefault(activeApp.ProcessName) + 1;
+                    }
                     _pendingHours[nowLocal.Hour] = _pendingHours.GetValueOrDefault(nowLocal.Hour) + 1;
                     _pendingMeta[activeApp.ProcessName] = activeApp;
+                    if (_cachedTodaySeconds >= 0)
+                        _cachedTodaySeconds++;
                     if (site is not null)
                     {
                         var existing = _pendingSites.GetValueOrDefault(site.Domain);
                         _pendingSites[site.Domain] = (site.Category, existing.Seconds + 1);
+                        if (!string.Equals(site.Domain, _lastVisitedSiteDomain, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _lastVisitedSiteDomain = site.Domain;
+                            _pendingSiteVisits[site.Domain] = _pendingSiteVisits.GetValueOrDefault(site.Domain) + 1;
+                        }
+                    }
+                    else
+                    {
+                        _lastVisitedSiteDomain = null;
                     }
                 }
+            }
+            else
+            {
+                lock (_pendingGate)
+                {
+                    _lastActiveProcessName = null;
+                    _lastVisitedSiteDomain = null;
+                }
+            }
+        }
+        else
+        {
+            lock (_pendingGate)
+            {
+                _lastActiveProcessName = null;
+                _lastVisitedSiteDomain = null;
             }
         }
 
@@ -118,9 +178,11 @@ public sealed class ScreenTimeTracker : IDisposable
         lock (_flushGate)
         {
             Dictionary<string, int> appsCopy;
+            Dictionary<string, int> appVisitsCopy;
             Dictionary<int, int> hoursCopy;
             List<AppMetadataUpdate> metaCopy;
             Dictionary<string, (AppCategory Category, int Seconds)> sitesCopy;
+            Dictionary<string, int> visitsCopy;
             DateOnly day;
 
             lock (_pendingGate)
@@ -130,19 +192,23 @@ public sealed class ScreenTimeTracker : IDisposable
 
                 day = _currentDay;
                 appsCopy = new Dictionary<string, int>(_pendingApps, StringComparer.OrdinalIgnoreCase);
+                appVisitsCopy = new Dictionary<string, int>(_pendingAppVisits, StringComparer.OrdinalIgnoreCase);
                 hoursCopy = new Dictionary<int, int>(_pendingHours);
                 metaCopy = _pendingMeta.Values.ToList();
                 sitesCopy = new Dictionary<string, (AppCategory Category, int Seconds)>(_pendingSites, StringComparer.OrdinalIgnoreCase);
+                visitsCopy = new Dictionary<string, int>(_pendingSiteVisits, StringComparer.OrdinalIgnoreCase);
 
                 _pendingApps.Clear();
+                _pendingAppVisits.Clear();
                 _pendingHours.Clear();
                 _pendingMeta.Clear();
                 _pendingSites.Clear();
+                _pendingSiteVisits.Clear();
             }
 
             try
             {
-                _db.FlushBatch(day, appsCopy, hoursCopy, metaCopy, sitesCopy);
+                _db.FlushBatch(day, appsCopy, hoursCopy, metaCopy, sitesCopy, visitsCopy, appVisitsCopy);
                 DataChanged?.Invoke();
             }
             catch (Exception ex)
@@ -154,6 +220,7 @@ public sealed class ScreenTimeTracker : IDisposable
                     if (day == _currentDay)
                     {
                         foreach (var (k, v) in appsCopy) _pendingApps[k] = _pendingApps.GetValueOrDefault(k) + v;
+                        foreach (var (k, v) in appVisitsCopy) _pendingAppVisits[k] = _pendingAppVisits.GetValueOrDefault(k) + v;
                         foreach (var (k, v) in hoursCopy) _pendingHours[k] = _pendingHours.GetValueOrDefault(k) + v;
                         foreach (var m in metaCopy) _pendingMeta.TryAdd(m.ProcessName, m);
                         foreach (var (d, s) in sitesCopy)
@@ -161,6 +228,8 @@ public sealed class ScreenTimeTracker : IDisposable
                             var cur = _pendingSites.GetValueOrDefault(d);
                             _pendingSites[d] = (s.Category, cur.Seconds + s.Seconds);
                         }
+                        foreach (var (d, v) in visitsCopy)
+                            _pendingSiteVisits[d] = _pendingSiteVisits.GetValueOrDefault(d) + v;
                     }
                 }
             }
@@ -174,22 +243,25 @@ public sealed class ScreenTimeTracker : IDisposable
             return persisted;
 
         Dictionary<string, int> pendingApps;
+        Dictionary<string, int> pendingAppVisits;
         Dictionary<string, AppMetadataUpdate> pendingMeta;
         lock (_pendingGate)
         {
-            if (_pendingApps.Count == 0)
+            if (_pendingApps.Count == 0 && _pendingAppVisits.Count == 0)
                 return persisted;
 
             pendingApps = new Dictionary<string, int>(_pendingApps, StringComparer.OrdinalIgnoreCase);
+            pendingAppVisits = new Dictionary<string, int>(_pendingAppVisits, StringComparer.OrdinalIgnoreCase);
             pendingMeta = new Dictionary<string, AppMetadataUpdate>(_pendingMeta, StringComparer.OrdinalIgnoreCase);
         }
 
         var merged = persisted.ToDictionary(r => r.ProcessName, StringComparer.OrdinalIgnoreCase);
         foreach (var (proc, delta) in pendingApps)
         {
+            var extraVisits = pendingAppVisits.GetValueOrDefault(proc);
             if (merged.TryGetValue(proc, out var existing))
             {
-                merged[proc] = existing with { Seconds = existing.Seconds + delta };
+                merged[proc] = existing with { Seconds = existing.Seconds + delta, Visits = existing.Visits + extraVisits };
             }
             else
             {
@@ -202,14 +274,29 @@ public sealed class ScreenTimeTracker : IDisposable
                     dbApp?.IconPath ?? meta?.IconPath ?? string.Empty,
                     dbApp?.Category ?? meta?.DefaultCategory ?? BuiltInCategoryMapper.InferCategory(proc),
                     delta,
-                    dbApp?.DailyLimitSeconds);
+                    dbApp?.DailyLimitSeconds,
+                    Math.Max(1, extraVisits));
             }
         }
 
         return merged.Values.OrderByDescending(x => x.Seconds).ToList();
     }
 
-    public int GetTotalSeconds(DateOnly date) => GetDailyUsage(date).Sum(x => x.Seconds);
+    public int GetTotalSeconds(DateOnly date)
+    {
+        if (date == _currentDay)
+        {
+            var cached = Volatile.Read(ref _cachedTodaySeconds);
+            if (cached >= 0)
+                return cached;
+
+            var computed = GetDailyUsage(date).Sum(x => x.Seconds);
+            Volatile.Write(ref _cachedTodaySeconds, computed);
+            return computed;
+        }
+
+        return GetDailyUsage(date).Sum(x => x.Seconds);
+    }
 
     public List<DailyTotal> GetDailyTotals(DateOnly from, DateOnly to)
     {
@@ -263,20 +350,23 @@ public sealed class ScreenTimeTracker : IDisposable
             return persisted;
 
         Dictionary<string, (AppCategory Category, int Seconds)> pendingSites;
+        Dictionary<string, int> pendingVisits;
         lock (_pendingGate)
         {
-            if (_pendingSites.Count == 0)
+            if (_pendingSites.Count == 0 && _pendingSiteVisits.Count == 0)
                 return persisted;
             pendingSites = new Dictionary<string, (AppCategory Category, int Seconds)>(_pendingSites, StringComparer.OrdinalIgnoreCase);
+            pendingVisits = new Dictionary<string, int>(_pendingSiteVisits, StringComparer.OrdinalIgnoreCase);
         }
 
         var merged = persisted.ToDictionary(s => s.Domain, StringComparer.OrdinalIgnoreCase);
         foreach (var (domain, info) in pendingSites)
         {
+            var extraVisits = pendingVisits.GetValueOrDefault(domain);
             if (merged.TryGetValue(domain, out var existing))
-                merged[domain] = existing with { Seconds = existing.Seconds + info.Seconds };
+                merged[domain] = existing with { Seconds = existing.Seconds + info.Seconds, Visits = existing.Visits + extraVisits };
             else
-                merged[domain] = new SiteUsageRecord(domain, info.Category, info.Seconds);
+                merged[domain] = new SiteUsageRecord(domain, info.Category, info.Seconds, Math.Max(1, extraVisits));
         }
 
         return merged.Values.OrderByDescending(x => x.Seconds).ToList();

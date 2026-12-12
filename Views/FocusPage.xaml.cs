@@ -35,12 +35,13 @@ public sealed partial class FocusPage : Page
 
         _services.Focus.SessionCompleted += OnFocusSessionCompleted;
         _services.Focus.SessionStateChanged += OnFocusStateChanged;
+        _services.Theme.ThemeChanged += OnThemeChanged;
 
         _timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _timer.Interval = TimeSpan.FromSeconds(1);
         _timer.Tick += (_, _) =>
         {
-            if (!_isActive || !(App.CurrentApp.MainWindowInstance?.AppWindow.IsVisible ?? false))
+            if (!_isActive || !(App.CurrentApp.MainWindowInstance?.IsAppWindowVisible ?? false))
                 return;
             ViewModel.RefreshState();
         };
@@ -55,9 +56,16 @@ public sealed partial class FocusPage : Page
         {
             _services.Focus.SessionCompleted -= OnFocusSessionCompleted;
             _services.Focus.SessionStateChanged -= OnFocusStateChanged;
+            _services.Theme.ThemeChanged -= OnThemeChanged;
         }
         _timer?.Stop();
     }
+
+    private void OnThemeChanged(bool _) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_isActive)
+            ViewModel.RefreshState();
+    });
 
     private void OnFocusStateChanged() => DispatcherQueue.TryEnqueue(() =>
     {
@@ -96,14 +104,42 @@ public sealed partial class FocusPage : Page
 
     private async void OnToggleFocusClick(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.CanEditSettings && !string.IsNullOrWhiteSpace(CustomMinutesBox.Text))
-            ViewModel.CustomMinutesText = CustomMinutesBox.Text;
-        await ViewModel.ToggleFocusAsync();
+        try
+        {
+            if (ViewModel.CanEditSettings && !string.IsNullOrWhiteSpace(CustomMinutesBox.Text))
+                ViewModel.CustomMinutesText = CustomMinutesBox.Text;
+            await ViewModel.ToggleFocusAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Toggle focus click handler failed.", ex);
+        }
     }
 
-    private async void OnSecondaryFocusClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.SecondaryActionAsync();
+    private async void OnSecondaryFocusClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await ViewModel.SecondaryActionAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Secondary focus click handler failed.", ex);
+        }
+    }
 
-    private async void OnRefreshListsClick(object sender, RoutedEventArgs e) =>
-        await ViewModel.RefreshBlocklistsAsync();
+    private async void OnRefreshListsClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await ViewModel.RefreshBlocklistsAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Refresh blocklists click handler failed.", ex);
+        }
+    }
+
+    private void OnAddAllStudySubjectsClick(object sender, RoutedEventArgs e) =>
+        ViewModel.AddAllSelectedFieldSubjects();
 }

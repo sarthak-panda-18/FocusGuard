@@ -30,6 +30,7 @@ public sealed class AppServices : IDisposable
 
     public void Dispose()
     {
+        Focus.Dispose();
         Tracker.Dispose();
     }
 }

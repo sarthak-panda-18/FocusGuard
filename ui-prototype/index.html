@@ -1,0 +1,1890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Focus Guard — Calm Distraction Blocking &amp; Focus Timer</title>
+  <style>
+    :root {
+      --bg-page: #FFFFFF;
+      --bg-alt: #F5F5F7;
+      --bg-dark: #000000;
+      --text-primary: #1D1D1F;
+      --text-secondary: #6E6E73;
+      --text-on-dark: #F5F5F7;
+      --text-on-dark-secondary: #A1A1A6;
+      --accent: #0071E3;
+      --accent-hover: #0077ED;
+      --hairline: #D2D2D7;
+      --success: #34C759;
+      --warning: #FF9F0A;
+
+      --radius-card: 18px;
+      --radius-pill: 980px;
+      --shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.06);
+      --nav-bg: rgba(255, 255, 255, 0.8);
+      --nav-height: 44px;
+      --section-pad-y: 80px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background-color: var(--bg-page);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.47;
+      color: var(--text-primary);
+      background-color: var(--bg-page);
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button, input, select {
+      font-family: var(--font-sans);
+    }
+
+    /* Icons: thin 1.5px stroke single color */
+    .icon {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    .icon-lg {
+      width: 36px;
+      height: 36px;
+    }
+
+    /* Typography strict scale (weights 400 and 600 only) */
+    .t-hero {
+      font-size: 56px;
+      font-weight: 600;
+      line-height: 1.07;
+      letter-spacing: -0.02em;
+    }
+
+    .t-section {
+      font-size: 40px;
+      font-weight: 600;
+      line-height: 1.1;
+      letter-spacing: -0.015em;
+    }
+
+    .t-tile {
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 1.14;
+    }
+
+    .t-subheadline {
+      font-size: 21px;
+      font-weight: 400;
+      line-height: 1.38;
+      color: var(--text-secondary);
+    }
+
+    .t-body {
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.47;
+    }
+
+    .t-caption {
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.33;
+      color: var(--text-secondary);
+    }
+
+    .t-caption-alt {
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.47;
+      color: var(--text-secondary);
+    }
+
+    /* Layout containers */
+    .container-text {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      padding-left: 24px;
+      padding-right: 24px;
+    }
+
+    .container-tiles {
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+
+    .section {
+      padding-top: var(--section-pad-y);
+      padding-bottom: var(--section-pad-y);
+    }
+
+    .section-white {
+      background-color: var(--bg-page);
+    }
+
+    .section-alt {
+      background-color: var(--bg-alt);
+    }
+
+    /* Reveal animation: subtle fade + 20px rise, 400ms ease-out */
+    .reveal {
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity 400ms ease-out, transform 400ms ease-out;
+    }
+
+    .reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Top Navigation: 44px translucent white with 20px backdrop blur */
+    .top-nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      height: var(--nav-height);
+      background-color: var(--nav-bg);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid rgba(210, 210, 215, 0.45);
+    }
+
+    .top-nav-inner {
+      max-width: 980px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      position: relative;
+    }
+
+    .nav-brand {
+      justify-self: start;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(29, 29, 31, 0.8);
+      letter-spacing: -0.01em;
+    }
+
+    .nav-brand .icon {
+      width: 16px;
+      height: 16px;
+      color: var(--text-primary);
+    }
+
+    .nav-links {
+      justify-self: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 32px;
+      list-style: none;
+    }
+
+    .nav-links a {
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.33;
+      color: rgba(29, 29, 31, 0.8);
+      transition: color 200ms ease;
+    }
+
+    .nav-links a:hover,
+    .nav-links a:focus-visible {
+      color: var(--text-primary);
+      outline: none;
+    }
+
+    .nav-status {
+      justify-self: end;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 400;
+      color: rgba(29, 29, 31, 0.8);
+    }
+
+    .nav-menu-btn {
+      justify-self: end;
+      display: none;
+      width: 44px;
+      height: 44px;
+      margin-right: -12px;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mobile-drawer {
+      display: none;
+      position: fixed;
+      top: var(--nav-height);
+      left: 0;
+      right: 0;
+      background-color: rgba(255, 255, 255, 0.96);
+      -webkit-backdrop-filter: blur(20px);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--hairline);
+      padding: 16px 24px 24px;
+      z-index: 99;
+    }
+
+    .mobile-drawer.is-open {
+      display: block;
+    }
+
+    .mobile-drawer ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mobile-drawer a {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      font-size: 17px;
+      font-weight: 400;
+      color: var(--text-primary);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .mobile-drawer li:last-child a {
+      border-bottom: none;
+    }
+
+    /* Small indicator dots (only allowed use of success/warning) */
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+      background-color: var(--text-secondary);
+    }
+
+    .status-dot.is-success {
+      background-color: var(--success);
+    }
+
+    .status-dot.is-warning {
+      background-color: var(--warning);
+    }
+
+    /* Buttons & Links */
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: var(--radius-pill);
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.47;
+      padding: 11px 22px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 200ms ease;
+    }
+
+    .btn-primary:hover,
+    .btn-primary:focus-visible {
+      background-color: var(--accent-hover);
+      outline: none;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border-radius: var(--radius-pill);
+      background-color: transparent;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.47;
+      padding: 11px 22px;
+      cursor: pointer;
+      transition: background-color 200ms ease, color 200ms ease;
+    }
+
+    .btn-secondary:hover,
+    .btn-secondary:focus-visible {
+      background-color: rgba(0, 113, 227, 0.06);
+      outline: none;
+    }
+
+    .text-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.47;
+      color: var(--accent);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: 8px 0;
+    }
+
+    .text-link:hover .link-label,
+    .text-link:focus-visible .link-label {
+      text-decoration: underline;
+    }
+
+    .text-link:focus-visible {
+      outline: none;
+    }
+
+    /* 1. Hero Section */
+    .hero {
+      padding-top: 80px;
+      padding-bottom: 80px;
+      text-align: center;
+      background-color: var(--bg-page);
+    }
+
+    .hero-inner {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.33;
+      color: var(--text-secondary);
+    }
+
+    .hero-subtitle {
+      max-width: 600px;
+      margin-top: 16px;
+    }
+
+    .timer-stage {
+      margin-top: 40px;
+      margin-bottom: 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .timer-ring-wrap {
+      position: relative;
+      width: 280px;
+      height: 280px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .timer-svg {
+      width: 280px;
+      height: 280px;
+      transform: rotate(-90deg);
+    }
+
+    .timer-track {
+      fill: none;
+      stroke: var(--hairline);
+      stroke-width: 4;
+    }
+
+    .timer-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 4;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 400ms ease-out;
+    }
+
+    .timer-readout {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .timer-digits {
+      font-size: 56px;
+      font-weight: 600;
+      line-height: 1.07;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+    }
+
+    .timer-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.33;
+      color: var(--text-secondary);
+    }
+
+    .preset-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .preset-pill {
+      min-height: 36px;
+      padding: 6px 16px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--hairline);
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 200ms ease, color 200ms ease, background-color 200ms ease;
+    }
+
+    .preset-pill:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .preset-pill.is-active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background-color: var(--bg-alt);
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    /* 2. 2-Column Equal-Size Tiles Section (12px gaps, 1440px max width) */
+    .tiles-section {
+      padding-top: 16px;
+      padding-bottom: 80px;
+      background-color: var(--bg-page);
+    }
+
+    .tiles-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      grid-auto-rows: 1fr;
+    }
+
+    .tile-card {
+      background-color: var(--bg-alt);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-soft);
+      padding: 56px 40px 48px;
+      min-height: 440px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+      gap: 24px;
+    }
+
+    /* Max ONE dark section per screen */
+    .tile-card.tile-dark {
+      background-color: var(--bg-dark);
+      color: var(--text-on-dark);
+    }
+
+    .tile-card.tile-dark .tile-sub {
+      color: var(--text-on-dark-secondary);
+    }
+
+    .tile-header {
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tile-sub {
+      font-size: 21px;
+      font-weight: 400;
+      line-height: 1.38;
+      color: var(--text-secondary);
+    }
+
+    .tile-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .tile-visual {
+      width: 100%;
+      max-width: 320px;
+      padding: 24px;
+      border-radius: var(--radius-card);
+      background-color: var(--bg-page);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .tile-dark .tile-visual {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    .tile-visual-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 17px;
+      font-weight: 400;
+    }
+
+    .streak-dots {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .streak-dot-cell {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background-color: var(--accent);
+    }
+
+    .streak-dot-cell.is-muted {
+      background-color: rgba(161, 161, 166, 0.35);
+    }
+
+    /* 3. Stats Section on #F5F5F7 */
+    .stats-header {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .stats-card {
+      background-color: var(--bg-page);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-soft);
+      padding: 48px 40px;
+    }
+
+    .stats-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 32px;
+      padding-bottom: 40px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .metric-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+    }
+
+    .metric-caption {
+      font-size: 17px;
+      font-weight: 400;
+      line-height: 1.47;
+      color: var(--text-secondary);
+    }
+
+    .chart-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-top: 32px;
+      padding-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .chart-pills {
+      display: inline-flex;
+      gap: 8px;
+    }
+
+    .bar-chart {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 16px;
+      align-items: end;
+      height: 200px;
+      padding-top: 16px;
+    }
+
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      gap: 8px;
+    }
+
+    .bar-track {
+      width: 100%;
+      max-width: 40px;
+      height: 144px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      background-color: var(--bg-alt);
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      width: 100%;
+      border-radius: var(--radius-pill);
+      background-color: var(--hairline);
+      transition: height 400ms ease-out, background-color 200ms ease;
+    }
+
+    .bar-col.is-highlight .bar-fill {
+      background-color: var(--accent);
+    }
+
+    .bar-col:hover .bar-fill {
+      background-color: var(--accent-hover);
+    }
+
+    .bar-val {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.33;
+      color: var(--text-primary);
+    }
+
+    .bar-day {
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.33;
+      color: var(--text-secondary);
+    }
+
+    /* 4. Blocked Sites & Apps List */
+    .list-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 32px;
+      flex-wrap: wrap;
+      text-align: left;
+    }
+
+    .list-header-copy {
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .filter-tabs {
+      display: inline-flex;
+      gap: 8px;
+    }
+
+    .blocklist-panel {
+      background-color: var(--bg-page);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-soft);
+      overflow: hidden;
+    }
+
+    .add-rule-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 24px;
+      background-color: var(--bg-alt);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .ios-input {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--hairline);
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-size: 17px;
+      font-weight: 400;
+      outline: none;
+      transition: border-color 200ms ease;
+    }
+
+    .ios-input:focus {
+      border-color: var(--accent);
+    }
+
+    .rule-rows {
+      list-style: none;
+    }
+
+    .rule-row {
+      min-height: 64px;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--hairline);
+      text-align: left;
+    }
+
+    .rule-row:last-child {
+      border-bottom: none;
+    }
+
+    .rule-meta {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .rule-icon-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background-color: var(--bg-alt);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .rule-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .rule-name {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .rule-sub {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.33;
+      color: var(--text-secondary);
+    }
+
+    /* iOS-style switch: 44px min touch height, ON = #34C759 */
+    .ios-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 52px;
+      min-height: 44px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .ios-switch input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .ios-switch-track {
+      width: 51px;
+      height: 31px;
+      border-radius: var(--radius-pill);
+      background-color: var(--hairline);
+      position: relative;
+      transition: background-color 200ms ease;
+    }
+
+    .ios-switch-thumb {
+      width: 27px;
+      height: 27px;
+      border-radius: 50%;
+      background-color: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: transform 200ms ease;
+    }
+
+    .ios-switch input:checked + .ios-switch-track {
+      background-color: var(--success);
+    }
+
+    .ios-switch input:checked + .ios-switch-track .ios-switch-thumb {
+      transform: translateX(20px);
+    }
+
+    .ios-switch input:focus-visible + .ios-switch-track {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* 5. Settings: Grouped List Cards (iOS Settings style) */
+    .settings-header {
+      margin-bottom: 32px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .settings-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .settings-group-label {
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.47;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      padding-left: 16px;
+      text-align: left;
+    }
+
+    .settings-card {
+      background-color: var(--bg-page);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-soft);
+      overflow: hidden;
+    }
+
+    .setting-row {
+      min-height: 56px;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--hairline);
+      text-align: left;
+    }
+
+    .setting-row:last-child {
+      border-bottom: none;
+    }
+
+    .setting-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .setting-title {
+      font-size: 17px;
+      font-weight: 400;
+      color: var(--text-primary);
+    }
+
+    .setting-desc {
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.33;
+      color: var(--text-secondary);
+    }
+
+    .ios-select {
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--hairline);
+      background-color: var(--bg-page);
+      color: var(--accent);
+      font-size: 17px;
+      font-weight: 400;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .ios-select:focus-visible {
+      border-color: var(--accent);
+    }
+
+    /* 6. Footer on #F5F5F7 */
+    .footer {
+      background-color: var(--bg-alt);
+      border-top: 1px solid var(--hairline);
+      padding-top: 48px;
+      padding-bottom: 48px;
+    }
+
+    .footer-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 24px;
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .footer-col h3 {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.33;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+    }
+
+    .footer-col ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .footer-col a {
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.33;
+      color: var(--text-secondary);
+    }
+
+    .footer-col a:hover {
+      text-decoration: underline;
+    }
+
+    .footer-bottom {
+      padding-top: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    /* Responsive Breakpoints: Tablet <= 960px (covers 834px), Mobile <= 734px (covers 390px) */
+    @media (max-width: 960px) {
+      .nav-links {
+        gap: 20px;
+      }
+
+      .tile-card {
+        padding: 40px 24px 36px;
+        min-height: 400px;
+      }
+
+      .stats-metrics {
+        gap: 20px;
+      }
+    }
+
+    @media (max-width: 734px) {
+      :root {
+        --section-pad-y: 48px;
+      }
+
+      /* Scale headlines down ~30%, body stays 17px */
+      .t-hero {
+        font-size: 40px;
+      }
+
+      .t-section {
+        font-size: 28px;
+      }
+
+      .t-tile {
+        font-size: 21px;
+      }
+
+      .t-subheadline,
+      .tile-sub {
+        font-size: 17px;
+      }
+
+      .top-nav-inner {
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .nav-links,
+      .nav-status {
+        display: none;
+      }
+
+      .nav-menu-btn {
+        display: inline-flex;
+      }
+
+      .hero {
+        padding-top: 48px;
+        padding-bottom: 48px;
+      }
+
+      .timer-ring-wrap {
+        width: 240px;
+        height: 240px;
+      }
+
+      .timer-svg {
+        width: 240px;
+        height: 240px;
+      }
+
+      .timer-digits {
+        font-size: 40px;
+      }
+
+      .tiles-section {
+        padding-bottom: 48px;
+      }
+
+      .tiles-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .tile-card {
+        min-height: auto;
+        padding: 36px 24px;
+      }
+
+      .stats-card {
+        padding: 32px 20px;
+      }
+
+      .stats-metrics {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+      }
+
+      .bar-chart {
+        gap: 6px;
+      }
+
+      .bar-track {
+        max-width: 28px;
+      }
+
+      .add-rule-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .rule-row {
+        padding: 12px 16px;
+      }
+
+      .setting-row {
+        padding: 12px 16px;
+      }
+
+      .footer-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Thin Top Nav: 44px tall, translucent white, 20px backdrop blur, centered 12px links -->
+  <header class="top-nav">
+    <nav class="top-nav-inner" aria-label="Primary navigation">
+      <a href="#hero" class="nav-brand">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2.5L19.5 5.5V11.5C19.5 16.5 16.2 20.4 12 21.8C7.8 20.4 4.5 16.5 4.5 11.5V5.5L12 2.5Z" />
+          <path d="M12.5 8L9.5 12.5H12.5L11.5 16.5L14.5 12H11.5L12.5 8Z" />
+        </svg>
+        <span>Focus Guard</span>
+      </a>
+
+      <ul class="nav-links">
+        <li><a href="#hero">Focus</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#stats">Stats</a></li>
+        <li><a href="#blocklist">Blocklist</a></li>
+        <li><a href="#settings">Settings</a></li>
+      </ul>
+
+      <div class="nav-status" id="navStatus">
+        <span class="status-dot" id="navDot"></span>
+        <span id="navStatusText">Ready</span>
+      </div>
+
+      <button class="nav-menu-btn" id="menuToggleBtn" aria-label="Toggle navigation menu" aria-expanded="false">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 8H20" />
+          <path d="M4 16H20" />
+        </svg>
+      </button>
+    </nav>
+  </header>
+
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <ul>
+      <li><a href="#hero">Focus Timer</a></li>
+      <li><a href="#features">Features</a></li>
+      <li><a href="#stats">Daily Stats</a></li>
+      <li><a href="#blocklist">Blocked Sites &amp; Apps</a></li>
+      <li><a href="#settings">Settings</a></li>
+    </ul>
+  </div>
+
+  <main>
+    <!-- 1. Hero Section -->
+    <section id="hero" class="hero">
+      <div class="hero-inner reveal is-visible">
+        <div class="hero-eyebrow">
+          <span class="status-dot is-success" id="heroEyebrowDot"></span>
+          <span>Deep Work Mode &bull; Zero Clutter</span>
+        </div>
+
+        <h1 class="t-hero">Stay in the zone.</h1>
+        <p class="t-subheadline hero-subtitle">
+          A calm timer and distraction blocker designed to guard your attention every day.
+        </p>
+
+        <div class="timer-stage">
+          <div class="timer-ring-wrap">
+            <svg class="timer-svg" viewBox="0 0 280 280" role="img" aria-label="Focus session progress">
+              <circle class="timer-track" cx="140" cy="140" r="130" />
+              <circle class="timer-progress" id="timerCircle" cx="140" cy="140" r="130" />
+            </svg>
+            <div class="timer-readout">
+              <div class="timer-digits" id="timerDisplay">25:00</div>
+              <div class="timer-state">
+                <span class="status-dot" id="timerStateDot"></span>
+                <span id="timerStateLabel">Session standby</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="preset-group" role="group" aria-label="Session duration presets">
+            <button class="preset-pill is-active" type="button" data-minutes="25">25 min</button>
+            <button class="preset-pill" type="button" data-minutes="45">45 min</button>
+            <button class="preset-pill" type="button" data-minutes="60">60 min</button>
+            <button class="preset-pill" type="button" data-minutes="90">90 min</button>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <button class="btn-primary" id="startFocusBtn" type="button">Start Focus</button>
+          <button class="btn-secondary is-hidden" id="resetFocusBtn" type="button" style="display:none;">Reset</button>
+          <a href="#settings" class="text-link">
+            <span class="link-label">Customize</span>
+            <span aria-hidden="true">&gt;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Equal-Size 2-Column Tiles -->
+    <section id="features" class="tiles-section">
+      <div class="container-tiles">
+        <div class="tiles-grid">
+          <!-- Tile 1: Block distracting apps -->
+          <article class="tile-card reveal">
+            <div class="tile-header">
+              <h2 class="t-tile">Block distracting apps</h2>
+              <p class="tile-sub">Silence feeds, streams, and games automatically.</p>
+            </div>
+
+            <div class="tile-visual" aria-hidden="true">
+              <div class="tile-visual-row">
+                <span>Social feeds</span>
+                <span class="status-dot is-warning"></span>
+              </div>
+              <div class="tile-visual-row">
+                <span>Video platforms</span>
+                <span class="status-dot is-warning"></span>
+              </div>
+              <div class="tile-visual-row">
+                <span>Developer tools</span>
+                <span class="status-dot is-success"></span>
+              </div>
+            </div>
+
+            <div class="tile-actions">
+              <a href="#blocklist" class="text-link">
+                <span class="link-label">Manage rules</span>
+                <span aria-hidden="true">&gt;</span>
+              </a>
+              <a href="#settings" class="text-link">
+                <span class="link-label">Strict mode</span>
+                <span aria-hidden="true">&gt;</span>
+              </a>
+            </div>
+          </article>
+
+          <!-- Tile 2: Scheduled focus sessions -->
+          <article class="tile-card reveal">
+            <div class="tile-header">
+              <h2 class="t-tile">Scheduled focus sessions</h2>
+              <p class="tile-sub">Protect your peak hours on autopilot.</p>
+            </div>
+
+            <div class="tile-visual" aria-hidden="true">
+              <svg class="icon icon-lg" viewBox="0 0 24 24" style="color: var(--accent);">
+                <circle cx="12" cy="13" r="8" />
+                <path d="M12 9V13L15 15" />
+                <path d="M9 2.5H15" />
+              </svg>
+              <p class="t-body" style="color: var(--text-primary); font-weight: 600;">09:00 &ndash; 12:00</p>
+              <p class="t-caption-alt">Weekdays deep work block</p>
+            </div>
+
+            <div class="tile-actions">
+              <a href="#settings" class="text-link">
+                <span class="link-label">Set schedule</span>
+                <span aria-hidden="true">&gt;</span>
+              </a>
+              <a href="#hero" class="text-link">
+                <span class="link-label">Start early</span>
+                <span aria-hidden="true">&gt;</span>
+              </a>
+            </div>
+          </article>
+
+          <!-- Tile 3: Daily stats -->
+          <article class="tile-card reveal">
+            <div class="tile-header">
+              <h2 class="t-tile">Daily stats</h2>
+              <p class="tile-sub">Clear focus totals without visual noise.</p>
+            </div>
+
+            <div class="tile-visual" aria-hidden="true">
+              <svg class="icon icon-lg" viewBox="0 0 24 24" style="color: var(--accent);">
+                <path d="M4 20V14" />
+                <path d="M9.5 20V9" />
+                <path d="M15 20V12" />
+                <path d="M20.5 20V5" />
+              </svg>
+              <p class="t-body" style="color: var(--text-primary); font-weight: 600;">6.4 focused hours</p>
+              <p class="t-caption-alt">Today &bull; Above daily goal</p>
+            </div>
+
+            <div class="tile-actions">
+              <a href="#stats" class="text-link">
+                <span class="link-label">View breakdown</span>
+                <span aria-hidden="true">&gt;</span>
+              </a>
+              <a href="#blocklist" class="text-link">
+                <span class="link-label">Top sites</span>
+                <span aria-hidden="true">&gt;</span>
+              </a>
+            </div>
+          </article>
+
+          <!-- Tile 4: Streaks (single #000000 dark showcase block) -->
+          <article class="tile-card tile-dark reveal">
+            <div class="tile-header">
+              <h2 class="t-tile">Streaks</h2>
+              <p class="tile-sub">Consistent sessions built day after day.</p>
+            </div>
+
+            <div class="tile-visual" aria-hidden="true">
+              <p class="t-hero" style="color: var(--text-on-dark);">18</p>
+              <p class="t-caption-alt" style="color: var(--text-on-dark-secondary);">Consecutive focus days</p>
+              <div class="streak-dots">
+                <span class="streak-dot-cell"></span>
+                <span class="streak-dot-cell"></span>
+                <span class="streak-dot-cell"></span>
+                <span class="streak-dot-cell"></span>
+                <span class="streak-dot-cell"></span>
+                <span class="streak-dot-cell"></span>
+                <span class="streak-dot-cell is-muted"></span>
+              </div>
+            </div>
+
+            <div class="tile-actions">
+              <a href="#hero" class="text-link">
+                <span class="link-label">Extend today</span>
+                <span aria-hidden="true">&gt;</span>
+              </a>
+              <a href="#stats" class="text-link">
+                <span class="link-label">See history</span>
+                <span aria-hidden="true">&gt;</span>
+              </a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Stats Section on #F5F5F7 -->
+    <section id="stats" class="section section-alt">
+      <div class="container-text">
+        <div class="stats-header reveal">
+          <h2 class="t-section">Every focused hour counts.</h2>
+          <p class="t-subheadline">
+            Calm metrics show how much uninterrupted time you reclaimed this week.
+          </p>
+        </div>
+
+        <div class="stats-card reveal">
+          <div class="stats-metrics">
+            <div class="metric-block">
+              <span class="t-hero" id="statHours">34.2h</span>
+              <span class="metric-caption">Focused hours this week</span>
+            </div>
+            <div class="metric-block">
+              <span class="t-hero" id="statBlocked">148</span>
+              <span class="metric-caption">Distractions blocked</span>
+            </div>
+            <div class="metric-block">
+              <span class="t-hero" id="statRate">92%</span>
+              <span class="metric-caption">Sessions completed cleanly</span>
+            </div>
+          </div>
+
+          <div class="chart-controls">
+            <div>
+              <h3 class="t-tile" style="font-size: 21px;">Weekly rhythm</h3>
+              <p class="metric-caption">Accent blue highlights peak focus days</p>
+            </div>
+            <div class="chart-pills" role="group" aria-label="Chart metric selector">
+              <button class="btn-primary chart-mode-btn" type="button" data-mode="hours" style="padding: 8px 18px;">Hours</button>
+              <button class="btn-secondary chart-mode-btn" type="button" data-mode="blocked" style="padding: 8px 18px;">Blocked</button>
+            </div>
+          </div>
+
+          <div class="bar-chart" id="weeklyBarChart" aria-label="Weekly focus bar chart"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Blocked Sites & Apps List -->
+    <section id="blocklist" class="section section-white">
+      <div class="container-text">
+        <div class="list-header reveal">
+          <div class="list-header-copy">
+            <h2 class="t-section">Blocked sites and apps.</h2>
+            <p class="t-body" style="color: var(--text-secondary);">
+              Choose exactly what pauses while a focus session is active.
+            </p>
+          </div>
+          <div class="filter-tabs" role="tablist" aria-label="Filter blocklist">
+            <button class="btn-primary filter-btn" type="button" data-filter="all" style="padding: 8px 18px;">All</button>
+            <button class="btn-secondary filter-btn" type="button" data-filter="site" style="padding: 8px 18px;">Websites</button>
+            <button class="btn-secondary filter-btn" type="button" data-filter="app" style="padding: 8px 18px;">Apps</button>
+          </div>
+        </div>
+
+        <div class="blocklist-panel reveal">
+          <form class="add-rule-row" id="addRuleForm">
+            <input type="text" class="ios-input" id="newRuleInput" placeholder="Add website or app (e.g. youtube.com)" aria-label="Add website or app to blocklist" />
+            <button type="submit" class="btn-primary">Add rule</button>
+          </form>
+
+          <ul class="rule-rows" id="ruleRows"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Settings: Grouped List Cards like iOS Settings -->
+    <section id="settings" class="section section-alt">
+      <div class="container-text">
+        <div class="settings-header reveal">
+          <h2 class="t-section">Settings.</h2>
+          <p class="t-subheadline">Fine-tune protection, breaks, and daily targets.</p>
+        </div>
+
+        <div class="settings-groups">
+          <div class="reveal">
+            <p class="settings-group-label">Focus Behavior</p>
+            <div class="settings-card">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Strict lock mode</span>
+                  <span class="setting-desc">Prevent ending sessions early until the timer completes</span>
+                </div>
+                <label class="ios-switch" aria-label="Strict lock mode">
+                  <input type="checkbox" id="optStrict" checked />
+                  <span class="ios-switch-track"><span class="ios-switch-thumb"></span></span>
+                </label>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Auto-start scheduled focus</span>
+                  <span class="setting-desc">Begin weekday deep work window automatically at 09:00</span>
+                </div>
+                <label class="ios-switch" aria-label="Auto-start scheduled focus">
+                  <input type="checkbox" id="optSchedule" checked />
+                  <span class="ios-switch-track"><span class="ios-switch-thumb"></span></span>
+                </label>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Daily focus goal</span>
+                  <span class="setting-desc">Target uninterrupted work hours per day</span>
+                </div>
+                <select class="ios-select" id="optGoal" aria-label="Daily focus goal">
+                  <option value="2">2 hours</option>
+                  <option value="4" selected>4 hours</option>
+                  <option value="6">6 hours</option>
+                  <option value="8">8 hours</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="reveal">
+            <p class="settings-group-label">Wellness &amp; Privacy</p>
+            <div class="settings-card">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">20-20-20 eye rest reminders</span>
+                  <span class="setting-desc">Gentle pause cue every 20 minutes of continuous screen time</span>
+                </div>
+                <label class="ios-switch" aria-label="Eye rest reminders">
+                  <input type="checkbox" id="optEyeRest" checked />
+                  <span class="ios-switch-track"><span class="ios-switch-thumb"></span></span>
+                </label>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">Session completion chime</span>
+                  <span class="setting-desc">Subtle harmonic tone when a timer finishes</span>
+                </div>
+                <label class="ios-switch" aria-label="Session completion chime">
+                  <input type="checkbox" id="optSound" />
+                  <span class="ios-switch-track"><span class="ios-switch-thumb"></span></span>
+                </label>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-info">
+                  <span class="setting-title">On-device data retention</span>
+                  <span class="setting-desc">All activity history stays stored locally on your device</span>
+                </div>
+                <select class="ios-select" id="optRetention" aria-label="Data retention window">
+                  <option value="30">30 days</option>
+                  <option value="90" selected>90 days</option>
+                  <option value="365">1 year</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 6. Footer on #F5F5F7 -->
+  <footer class="footer">
+    <div class="container-text">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="#hero">Focus Timer</a></li>
+            <li><a href="#features">App Blocker</a></li>
+            <li><a href="#features">Schedules</a></li>
+            <li><a href="#stats">Daily Stats</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Controls</h3>
+          <ul>
+            <li><a href="#blocklist">Blocked Websites</a></li>
+            <li><a href="#blocklist">Blocked Apps</a></li>
+            <li><a href="#settings">Strict Lock</a></li>
+            <li><a href="#settings">Break Reminders</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Privacy</h3>
+          <ul>
+            <li><a href="#settings">Local Storage</a></li>
+            <li><a href="#settings">Zero Cloud Sync</a></li>
+            <li><a href="#settings">Data Retention</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Focus Guard</h3>
+          <ul>
+            <li><a href="#hero">Overview</a></li>
+            <li><a href="#stats">Weekly Rhythm</a></li>
+            <li><a href="#settings">Preferences</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <p class="t-caption">Copyright &copy; 2026 Focus Guard. All rights reserved.</p>
+        <p class="t-caption">Private on-device focus &amp; screen-time protection.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      // 1. Mobile drawer toggle
+      const menuBtn = document.getElementById('menuToggleBtn');
+      const mobileDrawer = document.getElementById('mobileDrawer');
+      menuBtn.addEventListener('click', () => {
+        const isOpen = mobileDrawer.classList.toggle('is-open');
+        menuBtn.setAttribute('aria-expanded', String(isOpen));
+        mobileDrawer.setAttribute('aria-hidden', String(!isOpen));
+      });
+      mobileDrawer.querySelectorAll('a').forEach(link => {
+        link.addEventListener('click', () => {
+          mobileDrawer.classList.remove('is-open');
+          menuBtn.setAttribute('aria-expanded', 'false');
+          mobileDrawer.setAttribute('aria-hidden', 'true');
+        });
+      });
+
+      // 2. Scroll reveal (400ms ease-out fade + 20px rise)
+      const observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 });
+      document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+      // 3. Interactive Focus Timer Ring
+      const timerCircle = document.getElementById('timerCircle');
+      const timerDisplay = document.getElementById('timerDisplay');
+      const timerStateDot = document.getElementById('timerStateDot');
+      const timerStateLabel = document.getElementById('timerStateLabel');
+      const navDot = document.getElementById('navDot');
+      const navStatusText = document.getElementById('navStatusText');
+      const startFocusBtn = document.getElementById('startFocusBtn');
+      const resetFocusBtn = document.getElementById('resetFocusBtn');
+      const presetBtns = document.querySelectorAll('.preset-pill');
+
+      const radius = 130;
+      const circumference = 2 * Math.PI * radius;
+      timerCircle.style.strokeDasharray = `${circumference}`;
+
+      let totalSeconds = 25 * 60;
+      let remainingSeconds = totalSeconds;
+      let isRunning = false;
+      let intervalId = null;
+
+      function formatMMSS(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      function renderTimer() {
+        timerDisplay.textContent = formatMMSS(remainingSeconds);
+        const elapsedFraction = totalSeconds > 0 ? (totalSeconds - remainingSeconds) / totalSeconds : 0;
+        // Start with full ring at standby, smoothly sweep as focus progresses
+        const offset = isRunning || remainingSeconds < totalSeconds
+          ? circumference * (1 - Math.max(0.02, 1 - elapsedFraction))
+          : 0;
+        timerCircle.style.strokeDashoffset = `${offset}`;
+
+        if (isRunning) {
+          timerStateDot.className = 'status-dot is-success';
+          timerStateLabel.textContent = 'Focus active';
+          navDot.className = 'status-dot is-success';
+          navStatusText.textContent = `Active \u2022 ${formatMMSS(remainingSeconds)}`;
+          startFocusBtn.textContent = 'Pause Focus';
+          resetFocusBtn.style.display = 'inline-flex';
+        } else if (remainingSeconds < totalSeconds) {
+          timerStateDot.className = 'status-dot is-warning';
+          timerStateLabel.textContent = 'Session paused';
+          navDot.className = 'status-dot is-warning';
+          navStatusText.textContent = 'Paused';
+          startFocusBtn.textContent = 'Resume Focus';
+          resetFocusBtn.style.display = 'inline-flex';
+        } else {
+          timerStateDot.className = 'status-dot';
+          timerStateLabel.textContent = 'Session standby';
+          navDot.className = 'status-dot';
+          navStatusText.textContent = 'Ready';
+          startFocusBtn.textContent = 'Start Focus';
+          resetFocusBtn.style.display = 'none';
+        }
+        renderRules();
+      }
+
+      presetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (isRunning) return;
+          presetBtns.forEach(b => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          totalSeconds = Number(btn.dataset.minutes) * 60;
+          remainingSeconds = totalSeconds;
+          renderTimer();
+        });
+      });
+
+      startFocusBtn.addEventListener('click', () => {
+        if (isRunning) {
+          clearInterval(intervalId);
+          intervalId = null;
+          isRunning = false;
+        } else {
+          isRunning = true;
+          intervalId = setInterval(() => {
+            if (remainingSeconds > 0) {
+              remainingSeconds -= 1;
+              renderTimer();
+            } else {
+              clearInterval(intervalId);
+              intervalId = null;
+              isRunning = false;
+              remainingSeconds = totalSeconds;
+              renderTimer();
+            }
+          }, 1000);
+        }
+        renderTimer();
+      });
+
+      resetFocusBtn.addEventListener('click', () => {
+        clearInterval(intervalId);
+        intervalId = null;
+        isRunning = false;
+        remainingSeconds = totalSeconds;
+        renderTimer();
+      });
+
+      // 4. Weekly Minimal Bar Chart
+      const weeklyData = {
+        hours: [
+          { day: 'Mon', value: 4.8, label: '4.8h', highlight: false },
+          { day: 'Tue', value: 6.1, label: '6.1h', highlight: true },
+          { day: 'Wed', value: 3.9, label: '3.9h', highlight: false },
+          { day: 'Thu', value: 5.7, label: '5.7h', highlight: true },
+          { day: 'Fri', value: 6.4, label: '6.4h', highlight: true },
+          { day: 'Sat', value: 3.2, label: '3.2h', highlight: false },
+          { day: 'Sun', value: 4.1, label: '4.1h', highlight: false }
+        ],
+        blocked: [
+          { day: 'Mon', value: 21, label: '21', highlight: false },
+          { day: 'Tue', value: 32, label: '32', highlight: true },
+          { day: 'Wed', value: 14, label: '14', highlight: false },
+          { day: 'Thu', value: 27, label: '27', highlight: true },
+          { day: 'Fri', value: 31, label: '31', highlight: true },
+          { day: 'Sat', value: 11, label: '11', highlight: false },
+          { day: 'Sun', value: 12, label: '12', highlight: false }
+        ]
+      };
+
+      let chartMode = 'hours';
+      const barChartEl = document.getElementById('weeklyBarChart');
+      const chartBtns = document.querySelectorAll('.chart-mode-btn');
+
+      function renderChart() {
+        const items = weeklyData[chartMode];
+        const maxVal = Math.max(...items.map(i => i.value), 1);
+        barChartEl.innerHTML = items.map(item => {
+          const pct = Math.max(12, Math.round((item.value / maxVal) * 100));
+          return `
+            <div class="bar-col ${item.highlight ? 'is-highlight' : ''}">
+              <span class="bar-val">${item.label}</span>
+              <div class="bar-track">
+                <div class="bar-fill" style="height: ${pct}%;"></div>
+              </div>
+              <span class="bar-day">${item.day}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      chartBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          chartMode = btn.dataset.mode;
+          chartBtns.forEach(b => {
+            b.className = `chart-mode-btn ${b.dataset.mode === chartMode ? 'btn-primary' : 'btn-secondary'}`;
+          });
+          renderChart();
+        });
+      });
+
+      // 5. Blocked Sites & Apps List with iOS Switches
+      const rules = [
+        { id: 1, name: 'instagram.com', kind: 'site', category: 'Social media', blockedCount: 19, enabled: true },
+        { id: 2, name: 'youtube.com/shorts', kind: 'site', category: 'Short video', blockedCount: 42, enabled: true },
+        { id: 3, name: 'Discord', kind: 'app', category: 'Desktop app', blockedCount: 11, enabled: true },
+        { id: 4, name: 'reddit.com', kind: 'site', category: 'Forum feed', blockedCount: 8, enabled: true },
+        { id: 5, name: 'Steam', kind: 'app', category: 'Games', blockedCount: 5, enabled: false }
+      ];
+
+      let activeFilter = 'all';
+      const ruleRowsEl = document.getElementById('ruleRows');
+      const filterBtns = document.querySelectorAll('.filter-btn');
+      const addRuleForm = document.getElementById('addRuleForm');
+      const newRuleInput = document.getElementById('newRuleInput');
+
+      function iconSvg(kind) {
+        if (kind === 'site') {
+          return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3.6 9H20.4" /><path d="M3.6 15H20.4" /><path d="M12 3C14.3 5.4 15.6 8.6 15.6 12C15.6 15.4 14.3 18.6 12 21C9.7 18.6 8.4 15.4 8.4 12C8.4 8.6 9.7 5.4 12 3Z" /></svg>`;
+        }
+        return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M9 10H15" /><path d="M9 14H13" /></svg>`;
+      }
+
+      function renderRules() {
+        const filtered = rules.filter(r => activeFilter === 'all' || r.kind === activeFilter);
+        ruleRowsEl.innerHTML = filtered.map(r => {
+          const indicatorClass = r.enabled
+            ? (isRunning ? 'is-warning' : 'is-success')
+            : '';
+          const stateLabel = r.enabled
+            ? (isRunning ? 'Blocking now' : 'Armed for focus')
+            : 'Allowed';
+          return `
+            <li class="rule-row">
+              <div class="rule-meta">
+                <div class="rule-icon-box">${iconSvg(r.kind)}</div>
+                <div class="rule-title-group">
+                  <span class="rule-name">${r.name}</span>
+                  <span class="rule-sub">
+                    <span class="status-dot ${indicatorClass}"></span>
+                    <span>${r.category} &bull; ${stateLabel} &bull; ${r.blockedCount} blocked</span>
+                  </span>
+                </div>
+              </div>
+              <label class="ios-switch" aria-label="Toggle block for ${r.name}">
+                <input type="checkbox" data-id="${r.id}" ${r.enabled ? 'checked' : ''} />
+                <span class="ios-switch-track"><span class="ios-switch-thumb"></span></span>
+              </label>
+            </li>
+          `;
+        }).join('');
+
+        ruleRowsEl.querySelectorAll('input[type="checkbox"]').forEach(chk => {
+          chk.addEventListener('change', () => {
+            const target = rules.find(x => x.id === Number(chk.dataset.id));
+            if (target) {
+              target.enabled = chk.checked;
+              renderRules();
+            }
+          });
+        });
+      }
+
+      filterBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeFilter = btn.dataset.filter;
+          filterBtns.forEach(b => {
+            b.className = `filter-btn ${b.dataset.filter === activeFilter ? 'btn-primary' : 'btn-secondary'}`;
+          });
+          renderRules();
+        });
+      });
+
+      addRuleForm.addEventListener('submit', e => {
+        e.preventDefault();
+        const raw = newRuleInput.value.trim();
+        if (!raw) return;
+        const looksLikeSite = raw.includes('.');
+        rules.unshift({
+          id: Date.now(),
+          name: raw,
+          kind: looksLikeSite ? 'site' : 'app',
+          category: looksLikeSite ? 'Custom website' : 'Custom app',
+          blockedCount: 0,
+          enabled: true
+        });
+        newRuleInput.value = '';
+        renderRules();
+      });
+
+      renderTimer();
+      renderChart();
+    })();
+  </script>
+</body>
+</html>

@@ -41,7 +41,7 @@ public sealed partial class DashboardPage : Page
         _refreshTimer.Interval = TimeSpan.FromSeconds(2);
         _refreshTimer.Tick += (_, _) =>
         {
-            if (!_isActive || !(App.CurrentApp.MainWindowInstance?.AppWindow.IsVisible ?? false))
+            if (!_isActive || !(App.CurrentApp.MainWindowInstance?.IsAppWindowVisible ?? false))
                 return;
             ViewModel.RefreshLiveStats();
         };
@@ -64,7 +64,7 @@ public sealed partial class DashboardPage : Page
 
     private void OnTrackerDataChanged() => DispatcherQueue.TryEnqueue(() =>
     {
-        if (_isActive && (App.CurrentApp.MainWindowInstance?.AppWindow.IsVisible ?? false))
+        if (_isActive && (App.CurrentApp.MainWindowInstance?.IsAppWindowVisible ?? false))
             ViewModel.Refresh();
     });
 
@@ -103,5 +103,57 @@ public sealed partial class DashboardPage : Page
     {
         if (sender is Button btn && btn.Tag is string domain)
             ViewModel.ToggleBlockSite(domain);
+    }
+
+    private async void OnRefreshDashboardClick(object sender, RoutedEventArgs e)
+    {
+        if (_services is null || !_isActive) return;
+
+        DashboardRefreshButton.IsEnabled = false;
+        DashboardRefreshText.Text = "Refreshing...";
+        try
+        {
+            await Task.Run(() => _services.Tracker.Flush());
+            if (_isActive)
+                ViewModel.Refresh();
+            if (_isActive)
+                DashboardRefreshText.Text = "Refreshed";
+            await Task.Delay(700);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn("Manual dashboard refresh failed.", ex);
+        }
+        finally
+        {
+            if (_isActive)
+            {
+                DashboardRefreshText.Text = "Refresh";
+                DashboardRefreshButton.IsEnabled = true;
+            }
+        }
+    }
+
+    private void OnRestartAppClick(object sender, RoutedEventArgs e)
+    {
+        App.CurrentApp.RestartApplication();
+    }
+
+    private void OnFocusLetterClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button btn && btn.Tag is int idx)
+            ViewModel.ToggleFocusLetter(idx);
+        else if (sender is Button b2 && int.TryParse(b2.Tag?.ToString(), out var parsed))
+            ViewModel.ToggleFocusLetter(parsed);
+    }
+
+    private void OnNextQuoteClick(object sender, RoutedEventArgs e)
+    {
+        ViewModel.NextMotivationalQuote();
+    }
+
+    private void OnQuoteCardPressed(object sender, PointerRoutedEventArgs e)
+    {
+        ViewModel.NextMotivationalQuote();
     }
 }

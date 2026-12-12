@@ -111,10 +111,60 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Row 0: Hero + 2x2 Micro KPIs/Insight Bento + Last 7 Days Chart -->
-                <Grid Grid.Row="0">
+                <!-- Quick Controls Strip: Custom Date Picker, Refresh & Restart -->
+                <Grid Grid.Row="0" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <CalendarDatePicker x:Name="DashboardDatePicker"
+                                            AutomationProperties.Name="Pick date"
+                                            ToolTipService.ToolTip="Choose any date to inspect screen time"
+                                            Date="{x:Bind ViewModel.SelectedDateOffset, Mode=TwoWay}"
+                                            MinDate="{x:Bind ViewModel.MinSelectableDate}"
+                                            MaxDate="{x:Bind ViewModel.MaxSelectableDate}"
+                                            DateFormat="{}{day.integer} {month.abbreviated} {year.full}"
+                                            PlaceholderText="Pick date"
+                                            CornerRadius="10" Height="34" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button x:Name="DashboardRefreshButton"
+                                Click="OnRefreshDashboardClick"
+                                AutomationProperties.Name="Refresh dashboard"
+                                Height="34" Padding="14,0" CornerRadius="10"
+                                Background="{ThemeResource CardBackgroundBrush}"
+                                BorderBrush="{ThemeResource CardBorderBrush}"
+                                BorderThickness="1">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE72C;" FontSize="12" Foreground="{ThemeResource AccentSolidBrush}" />
+                                <TextBlock x:Name="DashboardRefreshText" Text="Refresh" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="DashboardRestartButton"
+                                Click="OnRestartAppClick"
+                                AutomationProperties.Name="Restart application"
+                                Height="34" Padding="14,0" CornerRadius="10"
+                                Background="{ThemeResource CardBackgroundBrush}"
+                                BorderBrush="{ThemeResource CardBorderBrush}"
+                                BorderThickness="1">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE777;" FontSize="12" Foreground="{ThemeResource SecondaryTextBrush}" />
+                                <TextBlock Text="Restart app" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Row 1: Hero + 2x2 Micro KPIs/Insight Bento + Last 7 Days Chart -->
+                <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="TopCol0" Width="1.05*" MinWidth="0" />
                         <ColumnDefinition x:Name="TopCol1" Width="1.15*" MinWidth="0" />
@@ -345,8 +395,8 @@
                     </Border>
                 </Grid>
 
-                <!-- Row 1: Focus Streak 28-Day Heatmap -->
-                <Border x:Name="StreakCard" Grid.Row="1" Style="{StaticResource CardBorderStyle}">
+                <!-- Row 2: Focus Streak 28-Day Heatmap -->
+                <Border x:Name="StreakCard" Grid.Row="2" Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="14">
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
@@ -395,8 +445,8 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Row 2: Top Apps + Top Websites (with one-click Block toggle!) -->
-                <Grid Grid.Row="2">
+                <!-- Row 3: Top Apps + Top Websites (All Visited Sites + Opens + Block toggle!) -->
+                <Grid Grid.Row="3">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="MidCol0" Width="1*" MinWidth="0" />
                         <ColumnDefinition x:Name="MidCol1" Width="1*" MinWidth="0" />
@@ -410,8 +460,11 @@
                     <Border x:Name="TopAppsCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource CardBorderStyle}">
                         <StackPanel Spacing="14">
                             <Grid>
-                                <TextBlock Text="Top apps" Style="{StaticResource SectionHeadingStyle}" />
-                                <TextBlock Text="Active foreground time" Style="{StaticResource CaptionMutedStyle}"
+                                <TextBlock Text="Top apps" FontSize="22" FontWeight="Bold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="{x:Bind ViewModel.TopAppsSummaryText, Mode=OneWay}"
+                                           FontSize="14" FontWeight="Bold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}"
                                            HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
 
@@ -438,6 +491,7 @@
                                                     <Grid>
                                                         <FontIcon Glyph="&#xE71D;" FontSize="15"
                                                                   Foreground="{ThemeResource AccentSolidBrush}"
+                                                                  Visibility="{x:Bind FallbackIconVisibility, Mode=OneWay}"
                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                         <Image Source="{x:Bind IconSource, Mode=OneWay}" Width="22" Height="22"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -446,10 +500,10 @@
 
                                                 <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                                        <TextBlock Text="{x:Bind FriendlyName, Mode=OneWay}" FontWeight="SemiBold"
+                                                        <TextBlock Text="{x:Bind FriendlyName, Mode=OneWay}" FontSize="15" FontWeight="Bold"
                                                                    Foreground="{ThemeResource PrimaryTextBrush}"
                                                                    TextTrimming="CharacterEllipsis" MaxWidth="220" />
-                                                        <TextBlock Text="{x:Bind CategoryText, Mode=OneWay}" FontSize="11"
+                                                        <TextBlock Text="{x:Bind CategoryText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
                                                                    Foreground="{ThemeResource SecondaryTextBrush}"
                                                                    VerticalAlignment="Center" />
                                                     </StackPanel>
@@ -460,7 +514,7 @@
                                                 </StackPanel>
 
                                                 <TextBlock Grid.Column="2" Text="{x:Bind DurationText, Mode=OneWay}"
-                                                           FontWeight="Bold" FontSize="13"
+                                                           FontWeight="Bold" FontSize="15"
                                                            Foreground="{ThemeResource PrimaryTextBrush}"
                                                            VerticalAlignment="Center" />
                                             </Grid>
@@ -475,9 +529,13 @@
                     <Border x:Name="TopSitesCard" Grid.Row="0" Grid.Column="1" Margin="16,0,0,0" Style="{StaticResource CardBorderStyle}">
                         <StackPanel Spacing="14">
                             <Grid>
-                                <TextBlock Text="Top websites" Style="{StaticResource SectionHeadingStyle}" />
-                                <TextBlock Text="Zero-extension browser detection" Style="{StaticResource CaptionMutedStyle}"
-                                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                <TextBlock Text="Top websites" FontSize="22" FontWeight="Bold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}" />
+                                <TextBlock Text="{x:Bind ViewModel.TopSitesSummaryText, Mode=OneWay}"
+                                           FontSize="14" FontWeight="Bold"
+                                           Foreground="{ThemeResource PrimaryTextBrush}"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="280" />
                             </Grid>
 
                             <TextBlock Text="Browse websites in Chrome, Edge, Brave, or Firefox to see domain breakdowns here."
@@ -485,71 +543,80 @@
                                        Visibility="{x:Bind ViewModel.HasNoSites, Mode=OneWay}"
                                        Margin="0,12" />
 
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.TopSites, Mode=OneWay}"
+                            <ScrollViewer MaxHeight="440"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollMode="Disabled"
+                                          HorizontalScrollBarVisibility="Disabled"
                                           Visibility="{x:Bind ViewModel.HasSites, Mode=OneWay}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:TopSiteItem">
-                                        <Border Background="{ThemeResource SubtleSurfaceBrush}" CornerRadius="12" Padding="12,10" Margin="0,4">
-                                            <Grid ColumnSpacing="10">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="34" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
+                                <ItemsRepeater ItemsSource="{x:Bind ViewModel.TopSites, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout Spacing="0" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TopSiteItem">
+                                            <Border Background="{ThemeResource SubtleSurfaceBrush}" CornerRadius="12" Padding="12,10" Margin="0,4">
+                                                <Grid ColumnSpacing="10">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="34" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
 
-                                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
-                                                        Background="{ThemeResource CardBackgroundBrush}"
-                                                        BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="1">
-                                                    <Grid>
-                                                        <FontIcon Glyph="&#xE774;" FontSize="14"
-                                                                  Foreground="{ThemeResource AccentSolidBrush}"
-                                                                  Visibility="{x:Bind FallbackIconVisibility, Mode=OneWay}"
-                                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                        <Image Source="{x:Bind IconSource, Mode=OneWay}"
-                                                               Width="20" Height="20"
-                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Grid>
-                                                </Border>
+                                                    <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
+                                                            Background="{ThemeResource CardBackgroundBrush}"
+                                                            BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="1">
+                                                        <Grid>
+                                                            <FontIcon Glyph="&#xE774;" FontSize="14"
+                                                                      Foreground="{ThemeResource AccentSolidBrush}"
+                                                                      Visibility="{x:Bind FallbackIconVisibility, Mode=OneWay}"
+                                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                            <Image Source="{x:Bind IconSource, Mode=OneWay}"
+                                                                   Width="20" Height="20"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
 
-                                                <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
-                                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                                        <TextBlock Text="{x:Bind Domain}" FontWeight="SemiBold"
-                                                                   Foreground="{ThemeResource PrimaryTextBrush}"
-                                                                   TextTrimming="CharacterEllipsis" MaxWidth="190" />
-                                                        <TextBlock Text="{x:Bind CategoryText, Mode=OneWay}" FontSize="11"
-                                                                   Foreground="{ThemeResource SecondaryTextBrush}"
-                                                                   VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <TextBlock Text="{x:Bind DisplayName, Mode=OneWay}" FontSize="15" FontWeight="Bold"
+                                                                       Foreground="{ThemeResource PrimaryTextBrush}"
+                                                                       TextTrimming="CharacterEllipsis" MaxWidth="190" />
+                                                            <TextBlock Text="{x:Bind CategoryText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
+                                                                       Foreground="{ThemeResource SecondaryTextBrush}"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <ProgressBar Value="{x:Bind ProgressPercent, Mode=OneWay}" Maximum="100"
+                                                                     Height="6" CornerRadius="3"
+                                                                     Foreground="{ThemeResource AccentSolidBrush}"
+                                                                     Background="{ThemeResource BarTrackBrush}" />
                                                     </StackPanel>
-                                                    <ProgressBar Value="{x:Bind ProgressPercent, Mode=OneWay}" Maximum="100"
-                                                                 Height="6" CornerRadius="3"
-                                                                 Foreground="{ThemeResource AccentSolidBrush}"
-                                                                 Background="{ThemeResource BarTrackBrush}" />
-                                                </StackPanel>
 
-                                                <TextBlock Grid.Column="2" Text="{x:Bind DurationText, Mode=OneWay}"
-                                                           FontWeight="Bold" FontSize="13"
-                                                           Foreground="{ThemeResource PrimaryTextBrush}"
-                                                           VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind DurationText, Mode=OneWay}"
+                                                               FontWeight="Bold" FontSize="15"
+                                                               Foreground="{ThemeResource PrimaryTextBrush}"
+                                                               VerticalAlignment="Center" />
 
-                                                <Button Grid.Column="3"
-                                                        Tag="{x:Bind Domain}"
-                                                        Content="{x:Bind BlockButtonText, Mode=OneWay}"
-                                                        Click="OnBlockSiteClick"
-                                                        Height="28" Padding="10,0" CornerRadius="8"
-                                                        FontSize="11" FontWeight="SemiBold"
-                                                        VerticalAlignment="Center" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                                                    <Button Grid.Column="3"
+                                                            Tag="{x:Bind Domain}"
+                                                            Content="{x:Bind BlockButtonText, Mode=OneWay}"
+                                                            Visibility="{x:Bind BlockButtonVisibility, Mode=OneWay}"
+                                                            Click="OnBlockSiteClick"
+                                                            Height="28" Padding="10,0" CornerRadius="8"
+                                                            FontSize="11" FontWeight="SemiBold"
+                                                            VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </ScrollViewer>
                         </StackPanel>
                     </Border>
                 </Grid>
 
-                <!-- Row 3: Category Donut + Hourly Activity Strip -->
-                <Grid Grid.Row="3">
+                <!-- Row 4: Category Donut + Hourly Activity Strip -->
+                <Grid Grid.Row="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="BotCol0" Width="1*" MinWidth="0" />
                         <ColumnDefinition x:Name="BotCol1" Width="1.35*" MinWidth="0" />

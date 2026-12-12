@@ -353,7 +353,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Study-Only YouTube Card -->
+                        <!-- Study-Only YouTube Card (Multi-Field Chip Selector + Subject Adder) -->
                         <Border Style="{StaticResource CardBorderStyle}">
                             <StackPanel Spacing="12">
                                 <Grid ColumnSpacing="16">
@@ -372,24 +372,52 @@
                                                   OnContent="On" OffContent="Off" VerticalAlignment="Center" />
                                 </Grid>
 
-                                <Grid ColumnSpacing="12">
+                                <StackPanel Spacing="8">
+                                    <Grid>
+                                        <TextBlock Text="Fields of study (select one or multiple)" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource PrimaryTextBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.SelectedStudyFieldsHint, Mode=OneWay}"
+                                                   FontSize="11" Foreground="{ThemeResource AccentSolidBrush}"
+                                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.StudyFieldChips}">
+                                        <ItemsRepeater.Layout>
+                                            <UniformGridLayout MinItemWidth="180" MinRowSpacing="8" MinColumnSpacing="8" ItemsStretch="Fill" />
+                                        </ItemsRepeater.Layout>
+                                        <ItemsRepeater.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:StudyFieldChipItem">
+                                                <ToggleButton Content="{x:Bind FieldName}"
+                                                              IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                                                              IsEnabled="{x:Bind IsEnabled, Mode=OneWay}"
+                                                              Style="{StaticResource EmberToggleButtonStyle}"
+                                                              Padding="10,7" FontSize="12"
+                                                              HorizontalAlignment="Stretch" />
+                                            </DataTemplate>
+                                        </ItemsRepeater.ItemTemplate>
+                                    </ItemsRepeater>
+                                </StackPanel>
+
+                                <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <ComboBox Grid.Column="0"
-                                              Header="Field of study"
-                                              HorizontalAlignment="Stretch"
-                                              ItemsSource="{x:Bind vm:FocusViewModel.StudyFieldOptions}"
-                                              SelectedIndex="{x:Bind ViewModel.SelectedStudyFieldIndex, Mode=TwoWay}"
-                                              IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}" />
-                                    <ComboBox Grid.Column="1"
                                               Header="Pick subject to add"
-                                              PlaceholderText="Select a subject..."
+                                              PlaceholderText="Select any subject from checked fields..."
                                               HorizontalAlignment="Stretch"
                                               ItemsSource="{x:Bind ViewModel.CurrentFieldSubjects, Mode=OneWay}"
                                               SelectedIndex="{x:Bind ViewModel.SelectedStudySubjectIndex, Mode=TwoWay}"
                                               IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}" />
+                                    <Button Grid.Column="1"
+                                            Content="Add all subjects"
+                                            Click="OnAddAllStudySubjectsClick"
+                                            IsEnabled="{x:Bind ViewModel.CanEditSettings, Mode=OneWay}"
+                                            Background="{ThemeResource CardBackgroundBrush}"
+                                            BorderBrush="{ThemeResource CardBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8" Height="34" Padding="14,0" FontSize="12" FontWeight="SemiBold"
+                                            VerticalAlignment="Bottom" />
                                 </Grid>
 
                                 <TextBox Header="Allowed study topics / custom subject (comma-separated)"
@@ -454,7 +482,7 @@
                                                   OnContent="On" OffContent="Off" MinWidth="0" />
                                 </Grid>
 
-                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
                                     <ComboBox Header="Start" Width="110"
                                               ItemsSource="{x:Bind vm:FocusViewModel.HourOptions}"
                                               SelectedIndex="{x:Bind ViewModel.ScheduleStartIndex, Mode=TwoWay}" />

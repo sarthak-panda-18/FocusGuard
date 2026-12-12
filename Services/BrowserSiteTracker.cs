@@ -150,8 +150,56 @@ public sealed partial class BrowserSiteTracker
     private long _lastNullRetryMs;
     private long _lastPeriodicVerifyMs;
 
+    public const string InternalBrowserLabel = "Browser Tab";
+    public const string LegacyInternalBrowserLabel = "new-tab & internal";
+    public const string LocalFileBrowserLabel = "Local Document";
+    public const string LegacyLocalFileBrowserLabel = "local-file";
+    public const string OtherWebsitesPrefix = "other websites";
+
+    private static readonly HashSet<string> DefaultBrowserTabHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "search.brave.com",
+        "ntp.msn.com",
+    };
+
     public static bool IsBrowserProcess(string processName) =>
         !string.IsNullOrWhiteSpace(processName) && BrowserProcesses.Contains(processName);
+
+    public static bool IsSyntheticSiteBucket(string domain) =>
+        string.IsNullOrWhiteSpace(domain) ||
+        domain.Equals(InternalBrowserLabel, StringComparison.OrdinalIgnoreCase) ||
+        domain.Equals(LegacyInternalBrowserLabel, StringComparison.OrdinalIgnoreCase) ||
+        domain.Equals(LocalFileBrowserLabel, StringComparison.OrdinalIgnoreCase) ||
+        domain.Equals(LegacyLocalFileBrowserLabel, StringComparison.OrdinalIgnoreCase) ||
+        DefaultBrowserTabHosts.Contains(domain.Trim()) ||
+        domain.StartsWith(OtherWebsitesPrefix, StringComparison.OrdinalIgnoreCase);
+
+    public static string FormatDisplayName(string domain)
+    {
+        if (string.IsNullOrWhiteSpace(domain))
+            return InternalBrowserLabel;
+        var trimmed = domain.Trim();
+        if (trimmed.Equals(LegacyInternalBrowserLabel, StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals(InternalBrowserLabel, StringComparison.OrdinalIgnoreCase) ||
+            DefaultBrowserTabHosts.Contains(trimmed))
+            return InternalBrowserLabel;
+        if (trimmed.Equals(LegacyLocalFileBrowserLabel, StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals(LocalFileBrowserLabel, StringComparison.OrdinalIgnoreCase))
+            return LocalFileBrowserLabel;
+        return domain;
+    }
+
+    public ResolvedBrowserSite ResolveBrowserFallbackSite(string? rawTitle = null)
+    {
+        if (!string.IsNullOrWhiteSpace(rawTitle) &&
+            (rawTitle.Contains(".pdf", StringComparison.OrdinalIgnoreCase) ||
+             rawTitle.Contains(".html", StringComparison.OrdinalIgnoreCase)))
+        {
+            return new ResolvedBrowserSite(LocalFileBrowserLabel, AppCategory.Productivity);
+        }
+
+        return new ResolvedBrowserSite(InternalBrowserLabel, AppCategory.Browsers);
+    }
 
     public ResolvedBrowserSite? ResolveForegroundSite(string foregroundProcessName)
     {
@@ -295,6 +343,9 @@ public sealed partial class BrowserSiteTracker
 
         var tld = normalized[(dot + 1)..];
         if (FileExtensions.Contains(tld) || !tld.All(char.IsLetter))
+            return false;
+
+        if (DefaultBrowserTabHosts.Contains(normalized))
             return false;
 
         host = normalized;

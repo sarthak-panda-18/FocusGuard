@@ -18,7 +18,7 @@ public sealed class BreakReminderService
     private int _idleRestAccumulated;
 
     public int SecondsUntilNextEyeBreak => _settings.EyeBreakEnabled
-        ? Math.Max(0, (_settings.EyeBreakIntervalMinutes * 60) - _eyeContinuousSeconds)
+        ? Math.Max(0, (_settings.EyeBreakIntervalMinutes * 60) - Volatile.Read(ref _eyeContinuousSeconds))
         : 0;
 
     public string EyeBreakStatusText
@@ -44,7 +44,7 @@ public sealed class BreakReminderService
             // Reset continuous fatigue counters after stepping away / resting >= 20s.
             if (!isCounting || _idleRestAccumulated >= RestResetGapSeconds)
             {
-                _eyeContinuousSeconds = 0;
+                Volatile.Write(ref _eyeContinuousSeconds, 0);
                 _hydrationContinuousSeconds = 0;
             }
             return;
@@ -54,19 +54,23 @@ public sealed class BreakReminderService
 
         if (_settings.EyeBreakEnabled)
         {
-            _eyeContinuousSeconds++;
+            var nextEye = Volatile.Read(ref _eyeContinuousSeconds) + 1;
             var target = _settings.EyeBreakIntervalMinutes * 60;
-            if (_eyeContinuousSeconds >= target)
+            if (nextEye >= target)
             {
-                _eyeContinuousSeconds = 0;
+                Volatile.Write(ref _eyeContinuousSeconds, 0);
                 ShowWellnessToast(
                     "20-20-20 Eye Break",
                     "Look 20 feet away for 20 seconds to relax your eyes.");
             }
+            else
+            {
+                Volatile.Write(ref _eyeContinuousSeconds, nextEye);
+            }
         }
         else
         {
-            _eyeContinuousSeconds = 0;
+            Volatile.Write(ref _eyeContinuousSeconds, 0);
         }
 
         if (_settings.HydrationBreakEnabled)
